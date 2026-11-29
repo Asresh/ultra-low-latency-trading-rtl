@@ -99,6 +99,10 @@ python3 -B ouch_audit.py audit fixtures/audit_example.jsonl --replay-depth 5 --d
 
 The five-row capture starts with committed next sequence 10. An interrupted replay verifies through sequence 8 at 10,205 ns. The replayed execution at sequence 9 differs at 12,725 ns, raising code `0x1E` while the committed cursor stays at 10. The next socket supplies the original bytes and clears the verification fence at 15,005 ns. Its first new sequenced event then advances the committed next sequence to 11 at 15,645 ns.
 
+The optional [graceful session drain](session-drain.md) takes over the
+typed control channels, queues full cancellations for live orders, and
+checks the native checkpoint after the final Soup logout transfer.
+
 ## Cold recovery from a durable checkpoint
 
 [ouch_recoverable_session.sv](ouch_recoverable_session.sv) boots with order entry and transport blocked. An operator can select a fresh session or restore a versioned checkpoint carrying the pinned Soup session, committed next sequence, full order slots, unresolved command bytes, and the order-reference fence. The checkpoint engine stages and validates the complete image before exposing any restored state. The matched pending command can then be retried under the same identity after the peer confirms the saved cursor.

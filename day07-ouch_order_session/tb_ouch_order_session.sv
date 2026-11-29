@@ -4,7 +4,8 @@
 module tb_ouch_order_session #(
     parameter integer ORDER_SLOTS = 8,
     parameter integer REPLAY_HISTORY_DEPTH = 0,
-    parameter bit RECOVERABLE = 0
+    parameter bit RECOVERABLE = 0,
+    parameter bit DRAIN = 0
 );
     import ouch_wire_pkg::*;
     localparam integer NOTICE_BITS = $bits(notice_t);
@@ -60,8 +61,50 @@ module tb_ouch_order_session #(
     wire checkpoint_busy, boot_open;
     wire replay_fence_probe;
     wire [63:0] socket_cursor_probe;
+    localparam integer DRAIN_RESULT_BITS = 3+16+8+8+8+64;
+    logic drain_start_valid = 0, drain_result_ready = 0;
+    logic [15:0] drain_start_tag = 0;
+    logic [31:0] drain_tick_limit = 0;
+    wire drain_start_ready, drain_result_valid, drain_busy;
+    wire [2:0] drain_status;
+    wire [15:0] drain_tag;
+    wire [7:0] drain_sent, drain_live, drain_pending;
+    wire [63:0] drain_next;
+    wire drain_cancel, drain_cancel_ready, drain_logout;
+    wire [DRAIN_RESULT_BITS-1:0] drain_report =
+        {drain_status,drain_tag,drain_sent,drain_live,drain_pending,drain_next};
 
-    if (RECOVERABLE) begin : g_checkpoint
+    if (DRAIN) begin : g_drain
+        wire core_cmd_ready, core_logout_ready;
+        wire [7:0] core_query_slot;
+        command_t core_cmd;
+        slot_view_t core_query_view;
+        ouch_session_drain #(.ORDER_SLOTS(ORDER_SLOTS)) drain (
+            .clk,.rst,.transport_up,.time_tick,.replaying,.close_transport,
+            .session_state,.next_sequence,.live_count,.pending_count,
+            .start_valid(drain_start_valid),.start_ready(drain_start_ready),
+            .start_tag(drain_start_tag),.start_tick_limit(drain_tick_limit),.drain_busy,
+            .result_valid(drain_result_valid),.result_ready(drain_result_ready),
+            .result_status(drain_status),.result_tag(drain_tag),.result_sent(drain_sent),
+            .result_live(drain_live),.result_pending(drain_pending),.result_next(drain_next),
+            .host_cmd_valid(s_cmd_valid),.host_cmd_ready(s_cmd_ready),.host_cmd(s_cmd),
+            .host_logout_valid(s_logout_valid),.host_logout_ready(s_logout_ready),
+            .host_query_slot(query_slot),.host_query_view(query_view),
+            .core_cmd_valid(drain_cancel),.core_cmd_ready,.core_cmd,
+            .core_logout_valid(drain_logout),.core_logout_ready,.core_query_slot,.core_query_view,
+            .core_tx_last_accepted(m_tx_valid && m_tx_ready && m_tx_last),
+            .core_notice_valid(m_notice_valid),.core_notice(m_notice)
+        );
+        ouch_order_session #(.ORDER_SLOTS(ORDER_SLOTS), .TX_HEARTBEAT_TICKS(0),
+            .RX_TIMEOUT_TICKS(0), .REPLAY_HISTORY_DEPTH(REPLAY_HISTORY_DEPTH)) dut (
+            .s_cmd_valid(drain_cancel),.s_cmd_ready(core_cmd_ready),.s_cmd(core_cmd),
+            .s_logout_valid(drain_logout),.s_logout_ready(core_logout_ready),
+            .query_slot(core_query_slot),.query_view(core_query_view),.*
+        );
+        assign replay_fence_probe = dut.engine.replay_fenced;
+        assign socket_cursor_probe = dut.engine.socket_cursor;
+        assign drain_cancel_ready = core_cmd_ready;
+    end else if (RECOVERABLE) begin : g_checkpoint
         ouch_recoverable_session #(.ORDER_SLOTS(ORDER_SLOTS), .TX_HEARTBEAT_TICKS(4),
             .RX_TIMEOUT_TICKS(7), .REPLAY_HISTORY_DEPTH(REPLAY_HISTORY_DEPTH)) dut (.*);
         assign replay_fence_probe = dut.engine.replay_fenced;
@@ -73,6 +116,14 @@ module tb_ouch_order_session #(
         assign socket_cursor_probe = dut.engine.socket_cursor;
         assign {cp_cmd_ready,cp_in_ready,cp_out_valid,cp_out_last,cp_result_valid,cp_out_data,
                 cp_result_status,cp_result_op,cp_result_id,cp_bad_slot,checkpoint_busy,boot_open} = '0;
+    end
+
+    if (DRAIN) begin : g_unused_checkpoint
+        assign {cp_cmd_ready,cp_in_ready,cp_out_valid,cp_out_last,cp_result_valid,cp_out_data,
+                cp_result_status,cp_result_op,cp_result_id,cp_bad_slot,checkpoint_busy,boot_open} = '0;
+    end else begin : g_unused_drain
+        assign {drain_start_ready,drain_result_valid,drain_busy,drain_status,drain_tag,drain_sent,
+                drain_live,drain_pending,drain_next,drain_cancel,drain_cancel_ready,drain_logout} = '0;
     end
 
     wire [SNAPSHOT_BITS-1:0] snapshot = {
@@ -371,6 +422,75 @@ module tb_ouch_order_session #(
         end
     endtask
 
+    task automatic start_drain(input logic [15:0] tag, input logic [31:0] tick_limit);
+        @(negedge clk);
+        drain_start_tag = tag;
+        drain_tick_limit = tick_limit;
+        drain_start_valid = 1;
+        do @(posedge clk); while (!drain_start_ready);
+        @(negedge clk);
+        drain_start_valid = 0;
+    endtask
+
+    task automatic expect_drain(input logic [DRAIN_RESULT_BITS-1:0] wanted, input integer hold_clocks);
+        integer waited;
+        waited = 0;
+        while (!drain_result_valid) begin
+            @(negedge clk);
+            if (waited++ > 1024) $fatal(1,"drain result did not arrive");
+        end
+        repeat (hold_clocks + 1) begin
+            if (!drain_busy || !drain_result_valid || drain_report !== wanted)
+                $fatal(1,"held drain result %h differs from %h",drain_report,wanted);
+            @(negedge clk);
+        end
+        drain_result_ready = 1;
+        @(negedge clk);
+        drain_result_ready = 0;
+    endtask
+
+    task automatic await_drain_io(input integer packets, notices, hold_clocks);
+        integer waited;
+        waited = 0;
+        while (tx_seen < packets || notices_seen < notices) begin
+            @(negedge clk);
+            if (waited++ > 1024) $fatal(1,"drain I/O did not finish: %0d/%0d packets, %0d/%0d notices",
+                                          tx_seen,packets,notices_seen,notices);
+        end
+        repeat (hold_clocks) @(negedge clk);
+    endtask
+
+    task automatic expect_stalled_logout;
+        integer waited;
+        waited = 0;
+        while (!(drain_busy && m_tx_valid && !m_tx_ready && m_tx_last)) begin
+            @(negedge clk);
+            if (waited++ > 1024) $fatal(1,"did not observe stalled native O frame");
+        end
+        repeat (10) begin
+            if (drain_result_valid || close_transport || {m_tx_data[23:0],m_tx_keep} !== 32'h4f010007)
+                $fatal(1,"logout completed before its native bytes transferred");
+            @(negedge clk);
+        end
+    endtask
+
+    task automatic expect_stalled_cancel;
+        repeat (10) begin
+            @(negedge clk);
+            if (!drain_busy || !drain_cancel || drain_cancel_ready || drain_result_valid || close_transport)
+                $fatal(1,"protected cancel offer crossed the deadline without preserving handshake");
+        end
+    endtask
+
+    always @(posedge clk) begin
+        if (DRAIN && drain_busy) begin
+            if (s_cmd_ready || s_logout_ready || drain_start_ready)
+                $fatal(1,"host controls bypassed an active drain");
+            if (drain_logout && (live_count != 0 || pending_count != 0))
+                $fatal(1,"native logout offered with outstanding exposure");
+        end
+    end
+
     integer stimulus_index = 0;
     integer barriers = 0;
     // Compare stable checkpoint and order-slot state at a scenario barrier.
@@ -605,6 +725,11 @@ module tb_ouch_order_session #(
                         highest_order_ref != 0 || pending_count != 0 || live_count != 0 || next_sequence != 1)
                         $fatal(1,"cold gate opened or leaked partially restored state");
                 end
+                17: start_drain(value[15:0],arg_a);
+                18: expect_drain(value[DRAIN_RESULT_BITS-1:0],arg_a);
+                19: await_drain_io(arg_a,arg_b,integer'(value));
+                20: expect_stalled_logout();
+                21: expect_stalled_cancel();
                 default: $fatal(1, "unknown action %0d", action);
             endcase
             stimulus_index = stimulus_index + 1;
@@ -619,7 +744,7 @@ module tb_ouch_order_session #(
         if (input_columns > 0 || !$feof(notice_file))
             $fatal(1, "unconsumed expected notice");
         input_columns = $fscanf(aborted_file, "%d", trailing);
-        if (input_columns > 0 || !$feof(aborted_file) || (!RECOVERABLE && checked_aborts != 2))
+        if (input_columns > 0 || !$feof(aborted_file) || (!RECOVERABLE && !DRAIN && checked_aborts != 2))
             $fatal(1, "unconsumed expected partial TX prefix");
         if (m_tx_valid || m_notice_valid ||
             (!RECOVERABLE && (!tx_stalls || !notice_stalls || !receive_stalls)) ||

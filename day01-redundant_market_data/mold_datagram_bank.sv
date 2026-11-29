@@ -17,10 +17,12 @@ module mold_datagram_bank #(
     input  logic [7:0]                  rx_keep,
     input  logic                        rx_first,
     input  logic                        rx_last,
+    input  logic                        rx_repair,
 
     output logic                        candidate_valid,
     input  logic                        candidate_ready,
     output logic [2:0]                  candidate_kind,
+    output logic                        candidate_repair,
     output logic [63:0]                 candidate_seq,
     output logic [15:0]                 candidate_length,
     output logic [MESSAGE_BYTES*8-1:0] candidate_payload
@@ -43,7 +45,7 @@ module mold_datagram_bank #(
 
     state_t state;
     logic [POS_BITS-1:0] capture_offset, packet_size;
-    logic capture_fault, capture_limit;
+    logic capture_fault, capture_limit, packet_repair;
     logic [79:0] packet_session;
     logic [63:0] packet_sequence, block_sequence;
     logic [15:0] packet_count;
@@ -124,6 +126,7 @@ module mold_datagram_bank #(
 
     assign candidate_valid = !clear && ((state == EMIT) || (state == NOTICE));
     assign candidate_kind = state == EMIT ? DATA : packet_notice;
+    assign candidate_repair = packet_repair;
     assign candidate_seq = state == EMIT ? block_sequence : packet_sequence;
     assign candidate_length = state == EMIT ? payload_length : 16'd0;
     for (genvar word_index = 0; word_index < WORDS_PER_MESSAGE; word_index = word_index + 1)
@@ -180,7 +183,10 @@ module mold_datagram_bank #(
                         capture_offset <= rx_last ? capture_end[POS_BITS-1:0]
                                                    : capture_offset + POS_BITS'(8);
                         case (capture_offset)
-                            POS_BITS'(0): packet_session[79:16] <= net_word;
+                            POS_BITS'(0): begin
+                                packet_session[79:16] <= net_word;
+                                packet_repair <= rx_repair;
+                            end
                             POS_BITS'(8): begin
                                 packet_session[15:0]  <= net_word[63:48];
                                 packet_sequence[63:16] <= net_word[47:0];

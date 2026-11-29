@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="512" viewBox="0 0 1160 512" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Malformed administration leaves the order cursor live</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Malformed administration leaves the order cursor live</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Reference Fault Mask</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Displayed Book Availabl…</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Book Receipt Valid</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Book Receipt ITCH Type</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Book Receipt Status</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Reference Response Valid</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Reference Fault Code</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Remaining Book Shares</text>
+<path class="ruler" d="M218.00 80V426"/>
+<text x="218.00" y="450.00" class="axis" text-anchor="middle">12260</text>
+<path class="ruler" d="M347.86 80V426"/>
+<text x="347.86" y="450.00" class="axis" text-anchor="middle">12300</text>
+<path class="ruler" d="M510.18 80V426"/>
+<text x="510.18" y="450.00" class="axis" text-anchor="middle">12350</text>
+<path class="ruler" d="M672.50 80V426"/>
+<text x="672.50" y="450.00" class="axis" text-anchor="middle">12400</text>
+<path class="ruler" d="M834.82 80V426"/>
+<text x="834.82" y="450.00" class="axis" text-anchor="middle">12450</text>
+<path class="ruler" d="M997.14 80V426"/>
+<text x="997.14" y="450.00" class="axis" text-anchor="middle">12500</text>
+<path class="ruler" d="M1127.00 80V426"/>
+<text x="1127.00" y="450.00" class="axis" text-anchor="middle">12540</text>
+<path class="bus" d="M218.00 100.00L223.00 88.00H553.88L558.88 100.00L553.88 112.00H223.00Z"/>
+<text x="388.44" y="104.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M558.88 100.00L563.88 88.00H1122.00L1127.00 100.00L1122.00 112.00H563.88Z"/>
+<text x="842.94" y="104.00" class="value" text-anchor="middle">0x7</text>
+<path class="bus" d="M218.00 143.00L223.00 131.00H1122.00L1127.00 143.00L1122.00 155.00H223.00Z"/>
+<text x="672.50" y="147.00" class="value" text-anchor="middle">0x7</text>
+<path class="trace" d="M218.00 197.00H558.88"/>
+<path class="edge" d="M558.88 197.00V175.00"/>
+<path class="trace" d="M558.88 175.00H591.34"/>
+<path class="edge" d="M591.34 175.00V197.00"/>
+<path class="trace" d="M591.34 197.00H915.98"/>
+<path class="edge" d="M915.98 197.00V175.00"/>
+<path class="trace" d="M915.98 175.00H948.45"/>
+<path class="edge" d="M948.45 175.00V197.00"/>
+<path class="trace" d="M948.45 197.00H1127.00"/>
+<path class="bus" d="M218.00 229.00L223.00 217.00H910.98L915.98 229.00L910.98 241.00H223.00Z"/>
+<text x="566.99" y="233.00" class="value" text-anchor="middle">0x48</text>
+<path class="bus" d="M915.98 229.00L920.98 217.00H1122.00L1127.00 229.00L1122.00 241.00H920.98Z"/>
+<text x="1021.49" y="233.00" class="value" text-anchor="middle">0x41</text>
+<path class="bus" d="M218.00 272.00L223.00 260.00H910.98L915.98 272.00L910.98 284.00H223.00Z"/>
+<text x="566.99" y="276.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M915.98 272.00L920.98 260.00H1122.00L1127.00 272.00L1122.00 284.00H920.98Z"/>
+<text x="1021.49" y="276.00" class="value" text-anchor="middle">0x0</text>
+<path class="trace" d="M218.00 326.00H980.91"/>
+<path class="edge" d="M980.91 326.00V304.00"/>
+<path class="trace" d="M980.91 304.00H1013.38"/>
+<path class="edge" d="M1013.38 304.00V326.00"/>
+<path class="trace" d="M1013.38 326.00H1127.00"/>
+<path class="bus" d="M218.00 358.00L223.00 346.00H975.91L980.91 358.00L975.91 370.00H223.00Z"/>
+<text x="599.46" y="362.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M980.91 358.00L985.91 346.00H1122.00L1127.00 358.00L1122.00 370.00H985.91Z"/>
+<text x="1053.96" y="362.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M218.00 401.00L223.00 389.00H1040.84L1045.84 401.00L1040.84 413.00H223.00Z"/>
+<text x="631.92" y="405.00" class="value" text-anchor="middle">0x21</text>
+<path class="bus" d="M1045.84 401.00L1050.84 389.00H1122.00L1127.00 401.00L1122.00 413.00H1050.84Z"/>
+<text x="1086.42" y="405.00" class="value" text-anchor="middle">0xD</text>
+<text x="1127.00" y="476.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

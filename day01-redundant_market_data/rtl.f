@@ -6,4 +6,5 @@ mold_reorder.sv
 itch_segmenter.sv
 itch_decode.sv
 mold_statistics.sv
+mold_receiver_pipeline.sv
 redundant_market_data.sv

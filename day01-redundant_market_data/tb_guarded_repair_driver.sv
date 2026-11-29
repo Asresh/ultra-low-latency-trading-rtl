@@ -94,13 +94,14 @@ module tb_guarded_repair_driver #(
         .total_frames, .rejected_frames, .unknown_slots
     );
 
-    mold_repair_lane_mux #(.KEY_W(KEY_W)) receiver_lane (
+    wire output_repair;
+    mold_repair_lane_mux_with_source #(.KEY_W(KEY_W)) receiver_lane (
         .clk, .rst, .s_valid({guard_valid,live_valid}), .s_ready({guard_ready,live_ready}),
         .s_data({guard_data,live_data}), .s_keep({guard_keep,live_keep}),
         .s_first({guard_first,live_first}), .s_last({guard_last,live_last}),
         .s_slot({guard_slot,live_slot}), .m_valid(output_valid), .m_ready(output_ready),
         .m_data(output_data), .m_keep(output_keep), .m_first(output_first), .m_last(output_last),
-        .m_slot(output_slot)
+        .m_slot(output_slot), .m_repair(output_repair)
     );
 
     integer passed = 0, completions = 0, lane_contentions = 0;
@@ -118,10 +119,10 @@ module tb_guarded_repair_driver #(
             if (output_valid && output_ready) begin
                 if (output_first == own_mux_lease)
                     $fatal(1,"physical lane split two frames during arbitration");
-                if (own_mux_lease && receiver_lane.selected != previous_owner)
+                if (own_mux_lease && output_repair != previous_owner)
                     $fatal(1,"physical lane changed owner inside a frame");
                 own_mux_lease = !output_last;
-                previous_owner = receiver_lane.selected;
+                previous_owner = output_repair;
             end
         end
     end

@@ -1,6 +1,6 @@
 # Transactional order-book snapshot cutover
 
-The cutover coordinator restores a verified snapshot and rolls one slot of the existing multi-session receiver to a new epoch. A separate delta router retains a held old event, buffers an exact new-epoch sequence interval, and releases it after the staged book commits. The original receiver and recovery guard interfaces remain usable on their own. [Cutover coordinator](../mold_snapshot_cutover.sv) · [Delta router](../mold_snapshot_router.sv)
+The cutover coordinator restores a verified snapshot and rolls one slot of the existing multi-session receiver to a new epoch. A separate delta router retains a held old event, buffers an exact new-epoch sequence interval, and releases it after the staged book commits. The original receiver and recovery guard interfaces remain usable on their own. [Cutover coordinator](../mold_snapshot_cutover_core.sv) · [Delta router](../mold_snapshot_router.sv)
 
 A feed gateway can use the coordinator after a persistent gap makes an incremental book unusable. The snapshot provider supplies a book image and the first feed sequence whose updates belong after that image. The book consumer prepares the new state while the current epoch keeps flowing. After the snapshot is ready, the coordinator drains any already-visible old event, configures the selected receiver slot, and commits the staged book. A neighboring slot can continue forwarding through the existing receiver stream.
 
@@ -62,7 +62,7 @@ A same-epoch discontinuity makes the affected book slot unavailable. If it occur
 
 Read `done_native_installed` and `done_book_committed` with the status. They identify effects before a failed complete cutover. The response also includes echoed ID and slot, the observed receiver epoch when available, complete-image CRC, and the buffered delta count at the finalization edge. That count can include discarded entries on failure. A completion word holds under sink backpressure. Reset abandons in-flight transactions and ends the ID and epoch tracking interval.
 
-Known slots use their latest native epoch and expected direct sequence. A wrongly tagged epoch is counted as stale. A same-epoch sequence discontinuity quarantines that slot. Untracked slots pass transparently until their first cutover. The monitor exposes current epoch, expected sequence, statistics and quarantine state. The coordinator checks the receiver slot, epoch, and normalized sequence number. The downstream book consumer interprets the ITCH result and operation fields.
+Known slots use their latest native epoch and expected direct sequence. A wrongly tagged epoch is counted as stale. A same-epoch sequence discontinuity quarantines that slot. Untracked slots pass transparently until their first cutover. The monitor exposes current epoch, expected sequence, statistics and quarantine state. The coordinator checks the receiver slot, epoch, and normalized sequence number. The downstream book consumer interprets the ITCH result and operation fields. The native `snapshot_market_book` top supplies that consumer and propagates per-slot fence and quarantine status to its independent query port. [Staged displayed book](staged-book.md)
 
 ## Image format and reproduction
 

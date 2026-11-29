@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="555" viewBox="0 0 1160 555" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Old evidence stays held across a receiver epoch change</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Old evidence stays held across a receiver epoch change</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Evidence valid</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Evidence ready</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Evidence slot</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Evidence epoch</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Evidence sequence</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Native epoch install</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Market event valid</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Market event slot</text>
+<rect x="22" y="424" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="449.00" class="" text-anchor="start">Market sequence</text>
+<path class="ruler" d="M218.00 80V469"/>
+<text x="218.00" y="493.00" class="axis" text-anchor="middle">4930</text>
+<path class="ruler" d="M421.05 80V469"/>
+<text x="421.05" y="493.00" class="axis" text-anchor="middle">6000</text>
+<path class="ruler" d="M610.82 80V469"/>
+<text x="610.82" y="493.00" class="axis" text-anchor="middle">7000</text>
+<path class="ruler" d="M800.59 80V469"/>
+<text x="800.59" y="493.00" class="axis" text-anchor="middle">8000</text>
+<path class="ruler" d="M990.37 80V469"/>
+<text x="990.37" y="493.00" class="axis" text-anchor="middle">9000</text>
+<path class="ruler" d="M1127.00 80V469"/>
+<text x="1127.00" y="493.00" class="axis" text-anchor="middle">9720</text>
+<path class="trace" d="M218.00 111.00H273.98"/>
+<path class="edge" d="M273.98 111.00V89.00"/>
+<path class="trace" d="M273.98 89.00H997.01"/>
+<path class="edge" d="M997.01 89.00V111.00"/>
+<path class="trace" d="M997.01 111.00H1108.97"/>
+<path class="edge" d="M1108.97 111.00V89.00"/>
+<path class="trace" d="M1108.97 89.00H1110.87"/>
+<path class="edge" d="M1110.87 89.00V111.00"/>
+<path class="trace" d="M1110.87 111.00H1127.00"/>
+<path class="trace" d="M218.00 132.00H240.77"/>
+<path class="edge" d="M240.77 132.00V154.00"/>
+<path class="trace" d="M240.77 154.00H988.47"/>
+<path class="edge" d="M988.47 154.00V132.00"/>
+<path class="trace" d="M988.47 132.00H1127.00"/>
+<path class="trace" d="M218.00 197.00H989.42"/>
+<path class="edge" d="M989.42 197.00V175.00"/>
+<path class="trace" d="M989.42 175.00H991.31"/>
+<path class="edge" d="M991.31 175.00V197.00"/>
+<path class="trace" d="M991.31 197.00H1127.00"/>
+<path class="bus" d="M218.00 229.00L223.00 217.00H1103.97L1108.97 229.00L1103.97 241.00H223.00Z"/>
+<text x="663.49" y="233.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M1108.97 229.00L1113.97 217.00H1122.00L1127.00 229.00L1122.00 241.00H1113.97Z"/>
+<path class="bus" d="M218.00 272.00L223.00 260.00H984.42L989.42 272.00L984.42 284.00H223.00Z"/>
+<text x="603.71" y="276.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M989.42 272.00L990.05 260.00H990.68L991.31 272.00L990.68 284.00H990.05Z"/>
+<path class="bus" d="M991.31 272.00L996.31 260.00H1122.00L1127.00 272.00L1122.00 284.00H996.31Z"/>
+<text x="1059.16" y="276.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M218.00 315.00L223.00 303.00H948.36L953.36 315.00L948.36 327.00H223.00Z"/>
+<text x="585.68" y="319.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M953.36 315.00L953.99 303.00H954.63L955.26 315.00L954.63 327.00H953.99Z"/>
+<path class="bus" d="M955.26 315.00L960.26 303.00H1122.00L1127.00 315.00L1122.00 327.00H960.26Z"/>
+<text x="1041.13" y="319.00" class="value" text-anchor="middle">0x0</text>
+<path class="trace" d="M218.00 369.00H786.36"/>
+<path class="edge" d="M786.36 369.00V347.00"/>
+<path class="trace" d="M786.36 347.00H788.26"/>
+<path class="edge" d="M788.26 347.00V369.00"/>
+<path class="trace" d="M788.26 369.00H1044.45"/>
+<path class="edge" d="M1044.45 369.00V347.00"/>
+<path class="trace" d="M1044.45 347.00H1046.35"/>
+<path class="edge" d="M1046.35 347.00V369.00"/>
+<path class="trace" d="M1046.35 369.00H1127.00"/>
+<path class="trace" d="M218.00 412.00H786.36"/>
+<path class="edge" d="M786.36 412.00V390.00"/>
+<path class="trace" d="M786.36 390.00H1044.45"/>
+<path class="edge" d="M1044.45 390.00V412.00"/>
+<path class="trace" d="M1044.45 412.00H1127.00"/>
+<path class="bus" d="M218.00 444.00L223.00 432.00H781.36L786.36 444.00L781.36 456.00H223.00Z"/>
+<text x="502.18" y="448.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M786.36 444.00L791.36 432.00H1039.45L1044.45 444.00L1039.45 456.00H791.36Z"/>
+<text x="915.41" y="448.00" class="value" text-anchor="middle">0x65</text>
+<path class="bus" d="M1044.45 444.00L1049.45 432.00H1122.00L1127.00 444.00L1122.00 456.00H1049.45Z"/>
+<text x="1085.72" y="448.00" class="value" text-anchor="middle">0x2</text>
+<text x="1127.00" y="519.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

@@ -1,0 +1,31 @@
+[tasks]
+safety
+examples
+inside
+
+[options]
+safety: mode bmc
+safety: depth 13
+examples: mode cover
+examples: depth 20
+inside: mode bmc
+inside: depth 1
+
+[engines]
+safety: smtbmc boolector
+examples: smtbmc boolector
+inside: smtbmc boolector
+
+[script]
+plugin -i slang
+~inside: read_slang --formal --top mold_staged_book -D FORMAL_BOOK -G SLOTS=2 -G ORDERS=2 -G EPOCH_W=3 mold_book_inside.sv mold_book_restore.sv mold_staged_book.sv
+~inside: prep -top mold_staged_book
+inside: read_slang --formal --top formal_book_inside mold_book_inside.sv formal_book_inside.sv
+inside: prep -top formal_book_inside
+
+[files]
+../mold_snapshot_crc.svh
+../mold_book_inside.sv
+../mold_book_restore.sv
+../mold_staged_book.sv
+formal_book_inside.sv

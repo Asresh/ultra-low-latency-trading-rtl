@@ -1,0 +1,24 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 15
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top patch_program_gearbox -D FORMAL_SPLICE -D FORMAL_PROGRAM -G IN_BYTES=2 -G OUT_BYTES=3 -G MAX_FRAME=4 -G MAX_PREFIX=2 -G PATCH_OPS=2 spliced_packet_gearbox.sv patch_program_gearbox.sv
+prep -top patch_program_gearbox
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../spliced_packet_gearbox.sv
+../patch_program_gearbox.sv

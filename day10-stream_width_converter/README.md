@@ -14,6 +14,8 @@ seals a packet as it changes width.
 The [in-band FCS companion](docs/fcs.md) checks and strips IEEE CRC-32
 or CRC-32C before those edits and waits for a successful verdict to
 transfer before releasing the frame.
+The [checked patch program](docs/patch-program.md) applies disjoint byte
+edits together only after original-byte predicates pass.
 
 The [shared channel pool](docs/channel-pool.md) combines independent
 sources into one frame-atomic stream. It reserves capacity per flow,

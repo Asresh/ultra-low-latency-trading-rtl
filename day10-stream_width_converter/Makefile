@@ -403,3 +403,70 @@ fragment-waveform: $(BUILD)/fragment-main.vvp $(BUILD)/fragment-wave.hex
 		--signal '$(FRAGMENT_TB).m_flow=Output flow' \
 		--signal '$(FRAGMENT_TB).m_sequence=Output sequence' \
 		--signal '$(FRAGMENT_TB).m_data=Output slice'
+
+PATCH_RTL := patch_program_gearbox.sv $(SPLICE_RTL)
+PATCH_TB := tb_patch_program_gearbox
+PATCH_MATRIX := patch-main patch-fcs patch-byte
+PATCH_MODELS := patch_program_vectors.py splice_vectors.py fcs_vectors.py
+.PHONY: patch-test patch-lint patch-synth patch-formal patch-waveform $(PATCH_MATRIX)
+
+test: patch-test
+lint: patch-lint
+synth: patch-synth
+formal: patch-formal
+waveform: patch-waveform
+
+define patch_case
+$(BUILD)/patch-$(1).vvp: $(PATCH_RTL) $(PATCH_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(PATCH_TB) -P$(PATCH_TB).IN_BYTES=$(2) -P$(PATCH_TB).OUT_BYTES=$(3) \
+		-P$(PATCH_TB).MAX_FRAME=$(4) -P$(PATCH_TB).MAX_PREFIX=$(5) -P$(PATCH_TB).PATCH_OPS=$(6) \
+		-P$(PATCH_TB).INPUT_FCS=$(7) -o $$@ $$^
+
+$(BUILD)/patch-$(1)/commands.txt: $(PATCH_MODELS) | $(BUILD)
+	$(PYTHON) -B patch_program_vectors.py $(BUILD)/patch-$(1) --in-width $(2) --out-width $(3) \
+		--capacity $(4) --prefix $(5) --operations $(6) $(8) --seed $(9)
+
+patch-$(1): $(BUILD)/patch-$(1).vvp $(BUILD)/patch-$(1)/commands.txt
+	$(VVP) $$< +vectors=$(BUILD)/patch-$(1)
+endef
+
+$(eval $(call patch_case,main,8,5,64,6,3,0,,10489))
+$(eval $(call patch_case,fcs,3,7,31,3,3,1,--checked-fcs,10851))
+$(eval $(call patch_case,byte,1,2,19,2,2,0,,11153))
+
+$(BUILD)/patch-link.vvp: $(FRAGMENT_RTL) $(PATCH_RTL) tb_fragment_fcs_link.sv | $(BUILD)
+	$(IVERILOG) -g2012 -s tb_fragment_fcs_link -Ptb_fragment_fcs_link.PATCH_PROGRAM=1 -o $@ $^
+
+patch-test: $(PATCH_MATRIX) $(BUILD)/patch-link.vvp
+	$(VVP) $(BUILD)/patch-link.vvp
+
+patch-lint:
+	$(VERILATOR) --lint-only -Wall --top-module patch_program_gearbox $(PATCH_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module patch_program_gearbox -GIN_BYTES=1 -GOUT_BYTES=2 \
+		-GPATCH_OPS=1 -GINPUT_FCS=1 $(PATCH_RTL)
+
+patch-synth: | $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/patch-synth.log -p 'read_slang --top patch_program_gearbox $(PATCH_RTL); synth -top patch_program_gearbox -noabc; check -assert; stat'
+
+patch-formal: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/patch-proof patch_program.sby
+
+$(BUILD)/patch-wave/commands.txt: $(PATCH_MODELS) | $(BUILD)
+	$(PYTHON) -B patch_program_vectors.py $(BUILD)/patch-wave --frames 0
+
+patch-waveform: $(BUILD)/patch-main.vvp $(BUILD)/patch-wave/commands.txt
+	$(VVP) $< +vectors=$(BUILD)/patch-wave +wave=$(BUILD)/patch-program.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/patch-program.vcd docs/patch-program.svg \
+		--start 25 --end 600 --title 'Sparse patch program · Only a checked bank reaches the output' \
+		--signal '$(PATCH_TB).edit_valid=Descriptor valid' \
+		--signal '$(PATCH_TB).s_valid=Input valid' \
+		--signal '$(PATCH_TB).s_last=Input last' \
+		--signal '$(PATCH_TB).report_valid=Verdict valid' \
+		--signal '$(PATCH_TB).report_ready=Verdict ready' \
+		--signal '$(PATCH_TB).report_status=Verdict status' \
+		--signal '$(PATCH_TB).report_tag=Verdict tag' \
+		--signal '$(PATCH_TB).dut.core.approved=Approved banks (mask)' \
+		--signal '$(PATCH_TB).m_valid=Output valid' \
+		--signal '$(PATCH_TB).m_ready=Output ready' \
+		--signal '$(PATCH_TB).m_tag=Output tag' \
+		--signal '$(PATCH_TB).m_data=Edited output slice'

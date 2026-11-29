@@ -125,6 +125,10 @@ Run `make test-partitions`, `make formal-partitions`, and `make partition-wavefo
 
 See the [DCA1 investigation workflow, interface, and checked waveform](investigation.md). Run `make test-investigator` to reproduce the end-to-end checks across three namespace and set geometries.
 
+The [matched settlement projection](settlement-projection.md) turns
+definitive native fills and busts into exact per-namespace exposure.
+It retains execution fingerprints across evidence epoch changes.
+
 ## From the RTL simulation
 
 ![SystemVerilog drop-copy reconciliation showing a held staging report, successful pairing, and a quantity and price conflict](waveform.svg)

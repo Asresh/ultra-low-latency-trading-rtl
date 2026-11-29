@@ -166,3 +166,54 @@ investigation-waveform: $(BUILD)/investigator-3.vvp
 		--signal 'tb_drop_copy_investigator.s_copy_ready=Late copy ready' \
 		--signal 'tb_drop_copy_investigator.m_record_index=Diagnostic record' \
 		--signal 'tb_drop_copy_investigator.namespace_incidents=Incident bitmap'
+
+SETTLEMENT_TB := tb_drop_copy_settlement
+.PHONY: test-settlement lint-settlement synth-settlement formal-settlement waveform-settlement
+test: test-settlement
+lint: lint-settlement
+synth: synth-settlement
+formal: formal-settlement
+waveform: waveform-settlement
+
+define settlement_case
+build/settlement-$(1).vvp: $(SETTLEMENT_TB).sv drop_copy_settlement.sv reconcile_defs.svh | build
+	$(IVERILOG) -g2012 -I. -s $(SETTLEMENT_TB) -P$(SETTLEMENT_TB).NAMESPACES=$(2) \
+		-P$(SETTLEMENT_TB).SLOTS=$(3) -o $$@ $$(filter %.sv,$$^)
+build/settlement-$(1).hex: settlement_vectors.py | build
+	$(PYTHON) -B settlement_vectors.py $$@ --namespaces $(2) --slots $(3) --seed $(4)
+.PHONY: settlement-$(1)
+settlement-$(1): build/settlement-$(1).vvp build/settlement-$(1).hex
+	$(VVP) $$< +tape=build/settlement-$(1).hex
+endef
+
+$(eval $(call settlement_case,main,3,6,19017))
+$(eval $(call settlement_case,solo,1,2,22071))
+$(eval $(call settlement_case,odd,4,9,12277))
+
+build/settlement-native.vvp: tb_native_drop_copy_settlement.sv drop_copy_settlement.sv drop_copy_reconciliation.sv reconcile_defs.svh | build
+	$(IVERILOG) -g2012 -I. -s tb_native_drop_copy_settlement -o $@ $(filter %.sv,$^)
+
+test-settlement: settlement-main settlement-solo settlement-odd build/settlement-native.vvp
+	$(VVP) build/settlement-native.vvp
+
+lint-settlement:
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_settlement drop_copy_settlement.sv
+
+synth-settlement: | build
+	$(YOSYS) -Q -q -m slang -l build/settlement-synth.log -p 'read_slang -I. --top drop_copy_settlement drop_copy_settlement.sv; synth -top drop_copy_settlement -noabc; check -assert; stat'
+
+formal-settlement: | build
+	$(SBY) -f --prefix build/settlement-formal settlement.sby
+
+waveform-settlement: build/settlement-native.vvp
+	$(VVP) $< +wave=build/settlement-link.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/settlement-link.vcd settlement-waveform.svg \
+		--start 65 --end 710 --title 'Paired execution lifecycle · Replay and busts preserve exact balances' \
+		--signal 'tb_native_drop_copy_settlement.native_status=Native verdict' \
+		--signal 'tb_native_drop_copy_settlement.m_valid=Receipt valid' \
+		--signal 'tb_native_drop_copy_settlement.m_ready=Receipt ready' \
+		--signal 'tb_native_drop_copy_settlement.m_outcome=Settlement verdict' \
+		--signal 'tb_native_drop_copy_settlement.m_epoch=Evidence epoch' \
+		--signal 'tb_native_drop_copy_settlement.m_position=Net position' \
+		--signal 'tb_native_drop_copy_settlement.m_cash=Net cash debit in quote units' \
+		--signal 'tb_native_drop_copy_settlement.occupancy=Retained fingerprints'

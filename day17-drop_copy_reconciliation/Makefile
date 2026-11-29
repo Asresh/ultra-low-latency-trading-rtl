@@ -266,3 +266,63 @@ waveform-settlement-checkpoint: build/settlement-checkpoint.vvp build/checkpoint
 		--signal 'tb_drop_copy_settlement_checkpoint.done_status=Restore verdict' \
 		--signal 'tb_drop_copy_settlement_checkpoint.done_valid=Receipt valid' \
 		--signal 'tb_drop_copy_settlement_checkpoint.position=Packed live positions'
+
+EVIDENCE_TOP := drop_copy_ordered_partitions
+EVIDENCE_RTL := drop_copy_evidence_gate.sv
+EVIDENCE_TB := tb_drop_copy_evidence_gate
+EVIDENCE_NATIVE := tb_native_ordered_drop_copy
+EVIDENCE_PROFILES := evidence-main evidence-solo evidence-wide
+.PHONY: test-evidence lint-evidence synth-evidence formal-evidence waveform-evidence $(EVIDENCE_PROFILES)
+
+test: test-evidence
+lint: lint-evidence
+synth: synth-evidence
+formal: formal-evidence
+waveform: waveform-evidence
+
+define evidence_case
+build/evidence-$(1).vvp: $(EVIDENCE_RTL) $(EVIDENCE_TB).sv $(HEADERS) | build
+	$(IVERILOG) -g2012 -I. -s $(EVIDENCE_TB) -P$(EVIDENCE_TB).NAMESPACES=$(2) \
+		-P$(EVIDENCE_TB).DEPTH=$(3) -o $$@ $$(filter %.sv,$$^)
+
+build/evidence-$(1).hex: evidence_sequence_vectors.py evidence_sequence_model.py | build
+	$(PYTHON) -B evidence_sequence_vectors.py $$@ --namespaces $(2) --depth $(3) --seed $(4)
+
+evidence-$(1): build/evidence-$(1).vvp build/evidence-$(1).hex
+	$(VVP) $$< +tape=build/evidence-$(1).hex
+endef
+
+$(eval $(call evidence_case,main,3,4,17143))
+$(eval $(call evidence_case,solo,1,1,17169))
+$(eval $(call evidence_case,wide,5,7,17253))
+
+build/evidence-native.vvp: $(RTL) $(EVIDENCE_NATIVE).sv rtl.f $(HEADERS) | build
+	$(IVERILOG) -g2012 -I. -s $(EVIDENCE_NATIVE) -o $@ -f rtl.f $(EVIDENCE_NATIVE).sv
+
+test-evidence: $(EVIDENCE_PROFILES) build/evidence-native.vvp
+	$(VVP) build/evidence-native.vvp
+
+lint-evidence:
+	$(VERILATOR) --lint-only -Wall --top-module $(EVIDENCE_TOP) -f rtl.f
+	$(VERILATOR) --lint-only -Wall --top-module $(EVIDENCE_TOP) -GNAMESPACES=1 -GDEPTH=1 -GSETS=1 -f rtl.f
+
+synth-evidence: | build
+	$(YOSYS) -Q -q -m slang -l build/evidence-synth.log -p 'read_slang -I. --top $(EVIDENCE_TOP) $(RTL); synth -top $(EVIDENCE_TOP) -noabc; check -assert; stat'
+
+formal-evidence: | build
+	$(SBY) -f --prefix build/evidence-proof evidence_gate.sby
+
+waveform-evidence: build/evidence-native.vvp
+	$(VVP) $< +wave=build/evidence-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/evidence-native.vcd evidence-waveform.svg \
+		--start 100 --end 480 --title 'Ordered evidence · Native settlement waits for exact overlap after a conflict' \
+		--signal '$(EVIDENCE_NATIVE).quarantined=Quarantined streams (mask)' \
+		--signal '$(EVIDENCE_NATIVE).replay_required=Required exact overlap (mask)' \
+		--signal '$(EVIDENCE_NATIVE).report_valid=Evidence receipt valid (mask)' \
+		--signal '$(EVIDENCE_NATIVE).primary_ingress_status=Primary evidence outcome' \
+		--signal '$(EVIDENCE_NATIVE).ctl_valid=Reconnect receipt valid' \
+		--signal '$(EVIDENCE_NATIVE).ctl_status=Reconnect outcome' \
+		--signal '$(EVIDENCE_NATIVE).m_valid=Native diagnostic valid' \
+		--signal '$(EVIDENCE_NATIVE).m_namespace=Native namespace' \
+		--signal '$(EVIDENCE_NATIVE).settlement_valid=Settlement receipt valid' \
+		--signal '$(EVIDENCE_NATIVE).settlement_position=Settlement position'

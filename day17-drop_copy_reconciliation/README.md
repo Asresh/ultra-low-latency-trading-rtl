@@ -133,6 +133,11 @@ The [settlement checkpoint top](settlement-checkpoint.md) exports
 native lifecycle state and restores a checked image through an
 inactive bank with a revision fence.
 
+The optional [ordered evidence ingress](evidence-recovery.md) verifies
+source ordinals and exact reconnect overlap before native pairing. A
+changed replay quarantines its own stream while other namespaces
+continue reconciling.
+
 ## From the RTL simulation
 
 ![SystemVerilog drop-copy reconciliation showing a held staging report, successful pairing, and a quantity and price conflict](waveform.svg)

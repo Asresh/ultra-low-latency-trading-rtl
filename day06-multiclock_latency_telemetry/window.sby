@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 10
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top latency_exact_window -D FORMAL_WINDOW -G DEPTH=3 -G COUNTER_W=3 -G EPOCH_W=2 latency_exact_window.sv
+prep -top latency_exact_window
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+latency_exact_window.sv

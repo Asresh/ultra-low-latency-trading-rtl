@@ -3,6 +3,7 @@ IVERILOG ?= iverilog
 VVP ?= vvp
 VERILATOR ?= verilator
 YOSYS ?= yosys
+SBY ?= sby
 BUILD := build
 TOP := multiclock_latency_telemetry
 DEADLINE_TOP := latency_deadline_monitor
@@ -189,3 +190,53 @@ waveform-discipline: $(BUILD)/discipline-live.vvp
 		--signal '$(DISCIPLINE_SIGNALS).anchor_valid=Trusted PPS Anchor' \
 		--signal '$(DISCIPLINE_SIGNALS).holdovers=Holdover Entries' \
 		--signal '$(DISCIPLINE_SIGNALS).active_period=Applied 32.32 Period'
+
+WINDOW_RTL := latency_exact_window.sv
+WINDOW_TB := tb_latency_exact_window
+.PHONY: test-window lint-window synth-window formal formal-window waveform-window
+
+test: test-window
+lint: lint-window
+synth: synth-window
+formal: formal-window
+waveform: waveform-window
+
+define window_profile
+$(BUILD)/window-$(1).vvp: $(WINDOW_TB).sv $(WINDOW_RTL) | $(BUILD)
+	$(IVERILOG) -g2012 -s $(WINDOW_TB) -P$(WINDOW_TB).DEPTH=$(1) \
+		-P$(WINDOW_TB).COUNTER_W=$(2) -P$(WINDOW_TB).EPOCH_W=$(3) -o $$@ $$^
+
+.PHONY: window-$(1)
+window-$(1): $(BUILD)/window-$(1).vvp
+	$(PYTHON) -B latency_window_vectors.py $(BUILD)/window-$(1).txt --depth $(1) --counter-width $(2) --epoch-width $(3) --seed $(4)
+	$(VVP) $$< +vectors=$(BUILD)/window-$(1).txt
+endef
+
+$(eval $(call window_profile,1,3,3,407))
+$(eval $(call window_profile,7,4,4,60871))
+$(eval $(call window_profile,24,32,16,72217))
+
+test-window: window-1 window-7 window-24
+
+lint-window:
+	$(VERILATOR) --lint-only -Wall --top-module latency_exact_window $(WINDOW_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module latency_exact_window -GDEPTH=1 -GCOUNTER_W=3 -GEPOCH_W=3 $(WINDOW_RTL)
+
+synth-window: | $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/window-synth.log -p 'read_slang --top latency_exact_window $(WINDOW_RTL); synth -top latency_exact_window -noabc; check -assert; stat'
+
+formal-window: | $(BUILD)
+	$(SBY) -f --prefix $(BUILD)/window-formal window.sby
+
+waveform-window: $(BUILD)/window-7.vvp
+	$(PYTHON) -B latency_window_vectors.py $(BUILD)/window-wave.txt --cycles 0
+	$(VVP) $< +vectors=$(BUILD)/window-wave.txt +wave=$(BUILD)/window-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/window-wave.vcd window-waveform.svg \
+		--start 90 --end 275 --title 'Exact latency window holds one snapshot while the next window samples' \
+		--signal '$(WINDOW_TB).duration=Sample ticks' --signal '$(WINDOW_TB).dut.evict=Evict oldest sample' \
+		--signal '$(WINDOW_TB).cut_valid=Cut offered' --signal '$(WINDOW_TB).cut_ready=Cut ready' \
+		--signal '$(WINDOW_TB).active_epoch=Active epoch' --signal '$(WINDOW_TB).m_valid=Snapshot offered' \
+		--signal '$(WINDOW_TB).m_ready=Snapshot ready' --signal '$(WINDOW_TB).m_retained=Retained samples' \
+		--signal '$(WINDOW_TB).m_seen=Eligible samples' --signal '$(WINDOW_TB).m_evicted=Evicted samples' \
+		--signal '$(WINDOW_TB).m_p50=P50 ticks' --signal '$(WINDOW_TB).m_p95=P95 ticks' \
+		--signal '$(WINDOW_TB).m_overruns=Deadline overruns'

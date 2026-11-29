@@ -102,6 +102,14 @@ The directed bench configures lane 0 with three credits and lane 1 with two. At 
 
 `make waveform` reruns the checked directed bench and regenerates the SVG. The complete VCD is in `build/egress.vcd`.
 
+## Lease-backed packet transport
+
+The optional [physical frame transport array](vector-frame.md) reads a booked
+packet by lease identity, validates its complete local byte image, and returns
+descriptors and captured bytes at their respective ownership boundaries. The
+guide includes the native credit wiring, a gateway use case, and a measured
+packet trace.
+
 ## Reproduce and verify
 
 Use Python 3, Icarus Verilog, Verilator, Yosys with its Slang plugin, and SymbiYosys with ABC and Boolector. An OSS CAD Suite installation provides the hardware tools. Put its tools on PATH and run each target from this directory.

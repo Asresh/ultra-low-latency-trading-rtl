@@ -1,0 +1,34 @@
+[tasks]
+frame
+frame_examples
+mux
+mux_examples
+
+[options]
+frame: mode bmc
+frame: depth 16
+frame_examples: mode cover
+frame_examples: depth 16
+mux: mode bmc
+mux: depth 12
+mux_examples: mode cover
+mux_examples: depth 12
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+frame: read_slang --formal -D FORMAL_VECTOR_FRAME --top vector_frame_adapter -G SLOT_W=1 -G RUN_W=2 -G GEN_W=2 -G EPOCH_W=2 -G DESC_W=2 -G BYTE_W=2 -G POINTER_W=3 -G BUS_BYTES=1 -G MAX_BYTES=2 -G IDLE_LIMIT=2 vector_frame_adapter.sv
+frame_examples: read_slang --formal -D FORMAL_VECTOR_FRAME --top vector_frame_adapter -G SLOT_W=1 -G RUN_W=2 -G GEN_W=2 -G EPOCH_W=2 -G DESC_W=2 -G BYTE_W=2 -G POINTER_W=3 -G BUS_BYTES=1 -G MAX_BYTES=2 -G IDLE_LIMIT=2 vector_frame_adapter.sv
+mux: read_slang --formal -D FORMAL_VECTOR_FRAME --top vector_frame_return_mux -G PATHS=3 -G REQUEST_W=6 -G REPLY_W=8 vector_frame_return_mux.sv
+mux_examples: read_slang --formal -D FORMAL_VECTOR_FRAME --top vector_frame_return_mux -G PATHS=3 -G REQUEST_W=6 -G REPLY_W=8 vector_frame_return_mux.sv
+prep
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+vector_frame_adapter.sv
+vector_frame_return_mux.sv

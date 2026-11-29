@@ -296,3 +296,85 @@ waveform-failover: $(BUILD)/failover-main.vvp $(BUILD)/failover-wave.hex
 		--signal '$(FAILOVER_TB).a_valid=Return receipt' \
 		--signal '$(FAILOVER_TB).a_status=Return status' \
 		--signal '$(FAILOVER_TB).used_b=Bytes owned by ledger'
+
+FRAME := vector_frame_adapter
+FRAME_MUX := vector_frame_return_mux
+FRAME_ARRAY := vector_frame_transport_array
+FRAME_RTL := $(FRAME).sv $(FRAME_MUX).sv $(FRAME_ARRAY).sv
+FRAME_TB := tb_vector_frame_link
+FRAME_MUX_TB := tb_vector_frame_return_mux
+FRAME_CASES := frame-main frame-solo frame-wide
+FRAME_SEED ?= 6619
+FRAME_GROUPS ?= 100
+FRAME_MUX_CASES := frame-mux-single frame-mux-three frame-mux-five
+
+.PHONY: test-frame lint-frame synth-frame formal-frame frame-waveform $(FRAME_CASES) $(FRAME_MUX_CASES)
+test: test-frame
+lint: lint-frame
+synth: synth-frame
+formal: formal-frame
+waveform: frame-waveform
+
+test-frame: $(FRAME_CASES) $(FRAME_MUX_CASES)
+
+define frame_case
+$(BUILD)/frame-$(1).vvp: vector_credit_gate.sv $(FRAME_RTL) $(FRAME_TB).sv
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -s $(FRAME_TB) -P$(FRAME_TB).BUS_BYTES=$(2) \
+		-P$(FRAME_TB).MAX_BYTES=$(3) -o $$@ $$^
+
+frame-$(1): $(BUILD)/frame-$(1).vvp
+	$(PYTHON) -B vector_frame_vectors.py $(BUILD)/frame-$(1).hex --width $(2) --maximum $(3) \
+		--seed $(FRAME_SEED) --groups $(FRAME_GROUPS)
+	$(VVP) $$< +vectors=$(BUILD)/frame-$(1).hex
+endef
+
+$(eval $(call frame_case,main,4,21))
+$(eval $(call frame_case,solo,1,5))
+$(eval $(call frame_case,wide,8,35))
+
+define frame_mux_case
+$(BUILD)/frame-mux-$(1).vvp: $(FRAME_MUX).sv $(FRAME_MUX_TB).sv
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -s $(FRAME_MUX_TB) -P$(FRAME_MUX_TB).PATHS=$(2) -o $$@ $$^
+
+frame-mux-$(1): $(BUILD)/frame-mux-$(1).vvp
+	$(PYTHON) -B frame_return_mux_vectors.py $(BUILD)/frame-mux-$(1).hex --paths $(2) --seed $(FRAME_SEED)
+	$(VVP) $$< +vectors=$(BUILD)/frame-mux-$(1).hex
+endef
+
+$(eval $(call frame_mux_case,single,1))
+$(eval $(call frame_mux_case,three,3))
+$(eval $(call frame_mux_case,five,5))
+
+lint-frame:
+	$(VERILATOR) --lint-only -Wall --top-module $(FRAME_ARRAY) $(FRAME_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module $(FRAME) $(FRAME).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(FRAME) -GBUS_BYTES=1 -GMAX_BYTES=1 -GIDLE_LIMIT=1 $(FRAME).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(FRAME_MUX) $(FRAME_MUX).sv
+
+synth-frame:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/frame-array-synth.log -p 'read_slang --top $(FRAME_ARRAY) $(FRAME_RTL); synth -top $(FRAME_ARRAY) -noabc; check -assert; stat'
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/frame-synth.log -p 'read_slang --top $(FRAME) $(FRAME).sv; synth -top $(FRAME) -noabc; check -assert; stat'
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/frame-mux-synth.log -p 'read_slang --top $(FRAME_MUX) $(FRAME_MUX).sv; synth -top $(FRAME_MUX) -noabc; check -assert; stat'
+
+formal-frame:
+	$(SBY) -f --prefix $(BUILD)/frame-proof vector_frame.sby
+
+frame-waveform: $(BUILD)/frame-main.vvp
+	$(PYTHON) -B vector_frame_vectors.py $(BUILD)/frame-directed.hex --width 4 --maximum 21 --groups 0
+	$(VVP) $< +vectors=$(BUILD)/frame-directed.hex +wave=$(BUILD)/frame-adapter.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/frame-adapter.vcd vector-frame-waveform.svg \
+		--start 95 --end 302 --title 'A staged frame releases descriptors before its final wire beat' \
+		--signal '$(FRAME_TB).clk=Clock' \
+		--signal '$(FRAME_TB).q_valid=Private fetch request' \
+		--signal '$(FRAME_TB).b_valid=Fetch beat valid' \
+		--signal '$(FRAME_TB).m_valid=Physical output valid' \
+		--signal '$(FRAME_TB).m_ready=Physical output ready' \
+		--signal '$(FRAME_TB).m_last=Terminal beat' \
+		--signal '$(FRAME_TB).r_valid=Native return valid' \
+		--signal '$(FRAME_TB).r_mask=Native resource mask' \
+		--signal '$(FRAME_TB).owned_descriptors=Owned descriptors' \
+		--signal '$(FRAME_TB).owned_bytes=Owned bytes' \
+		--signal '$(FRAME_TB).log_valid=Local outcome valid'

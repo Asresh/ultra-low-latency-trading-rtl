@@ -18,3 +18,4 @@ eth_next_hop_pipeline.sv
 eth_routed_link.sv
 eth_udp_route_adapter.sv
 eth_routed_udp_frontend.sv
+eth_gate_scheduler.sv

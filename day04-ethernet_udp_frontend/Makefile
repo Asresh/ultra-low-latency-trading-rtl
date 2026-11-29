@@ -170,3 +170,53 @@ waveform-routed: $(BUILD)/$(ROUTED_TB).vvp $(BUILD)/routed/permit.rule
 		--signal '$(ROUTED_SCOPE).dut.link.replies_learned=ARP replies learned' \
 		--signal '$(ROUTED_SCOPE).tx_payload_ready=App payload ready lanes' \
 		--signal '$(ROUTED_SCOPE).tx_status_valid=Datagram completion valid'
+
+GATE_RTL := eth_gate_scheduler.sv eth_packet_arbiter.sv
+GATE_TB := tb_eth_gate_scheduler
+.PHONY: test-gate lint-gate synth-gate formal-gate waveform-gate
+
+define gate_profile
+$(BUILD)/gate-$(1).vvp: $(GATE_TB).sv $(GATE_RTL)
+	mkdir -p $(BUILD)
+	$(IVERILOG) $(FLAGS) -s $(GATE_TB) -P$(GATE_TB).PHASE_W=$(2) \
+		-P$(GATE_TB).HIGH_BURST=$(3) -o $$@ $(GATE_RTL) $$<
+$(BUILD)/gate-$(1).hex: gate_vectors.py net_wire.py
+	mkdir -p $(BUILD)
+	$(PYTHON) -B gate_vectors.py $$@ --width $(2) --burst $(3) --seed $(4)
+.PHONY: gate-$(1)
+gate-$(1): $(BUILD)/gate-$(1).vvp $(BUILD)/gate-$(1).hex
+	$(VVP) $$< +tape=$(BUILD)/gate-$(1).hex
+endef
+
+$(eval $(call gate_profile,main,6,3,22404))
+$(eval $(call gate_profile,wide,9,1,16714))
+$(eval $(call gate_profile,default,16,7,53781))
+
+test: test-gate
+lint: lint-gate
+synth: synth-gate
+waveform: waveform-gate
+
+test-gate: gate-main gate-wide gate-default
+
+lint-gate:
+	$(VERILATOR) --lint-only --Wall --top-module eth_gate_scheduler $(GATE_RTL)
+
+synth-gate:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -l $(BUILD)/gate-synth.log -p 'read_verilog -sv $(GATE_RTL); synth -top eth_gate_scheduler -noabc; check -assert; stat'
+
+formal-gate:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/formal-gate gate_scheduler.sby
+
+waveform-gate: $(BUILD)/gate-main.vvp $(BUILD)/gate-main.hex
+	$(VVP) $< +tape=$(BUILD)/gate-main.hex +wave=$(BUILD)/scheduled-gate.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/scheduled-gate.vcd gate-waveform.svg \
+		--start 27 --end 342 --title 'Scheduled MAC · A stalled frame retains its launch window and lane' \
+		--signal '$(GATE_TB).clk=Clock' --signal '$(GATE_TB).phase=Window phase' \
+		--signal '$(GATE_TB).cfg_valid=Config offered' --signal '$(GATE_TB).cfg_ready=Config ready' \
+		--signal '$(GATE_TB).cfg_error=Invalid schedule' \
+		--signal '$(GATE_TB).s_valid=Input offers' --signal '$(GATE_TB).m_valid=MAC valid' \
+		--signal '$(GATE_TB).m_ready=MAC ready' --signal '$(GATE_TB).m_lane=MAC owner' \
+		--signal '$(GATE_TB).overrun=Late finish lane'

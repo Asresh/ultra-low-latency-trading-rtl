@@ -239,8 +239,9 @@ class Sample:
 class ReplayJournal:
     """The deque retains immutable packets; a Subscriber can outlive deque eviction."""
 
-    def __init__(self,geometry):
+    def __init__(self,geometry,one_shot_port=None):
         self.g = geometry
+        self.one_shot_port = one_shot_port
         self.reset(0)
 
     def reset(self,epoch,seed=0):
@@ -318,6 +319,8 @@ class ReplayJournal:
             if event:
                 if request.ready >> port & 1:
                     lane.consume(event,self.g.limit)
+                    if port == self.one_shot_port and event.last:
+                        lane.enabled = False
             elif lane.enabled and lane.desired < self.earliest:
                 lane.active = Gap(lane.desired,self.earliest)
             elif lane.enabled and lane.desired < self.next_sequence:

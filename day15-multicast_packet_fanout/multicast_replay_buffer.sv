@@ -11,6 +11,7 @@ module multicast_replay_buffer #(
     parameter integer SEQUENCE_W = 48,
     parameter integer EPOCH_W = 16,
     parameter integer TAG_W = 16,
+    parameter integer ONE_SHOT_PORT = -1,
     localparam integer DATA_W = 8*DATA_BYTES,
     localparam integer PORT_W = $clog2(PORTS+1),
     localparam integer SLOTS = RETAIN+PORTS+1,
@@ -313,11 +314,15 @@ module multicast_replay_buffer #(
                 if (at_gap) begin
                     mode[port_id] <= IDLE;
                     desired[port_id] <= resume[port_id];
+                    if (port_id == ONE_SHOT_PORT)
+                        subscribed[port_id] <= 0;
                     gaps <= increment(gaps);
                     lost <= total_lost[SEQUENCE_W] ? '1 : total_lost[SEQUENCE_W-1:0];
                 end else if (m_last[port_id]) begin
                     mode[port_id] <= IDLE;
                     desired[port_id] <= wanted+1'b1;
+                    if (port_id == ONE_SHOT_PORT)
+                        subscribed[port_id] <= 0;
                     sent <= increment(sent);
                 end else begin
                     cursor[port_id] <= beat+1'b1;

@@ -9,6 +9,12 @@ The [subscriber-policy top](subscriber_policy.md) adds per-group mandatory and o
 
 The [sequenced replay journal](replay_journal.md) retains a bounded packet history and lets independent subscribers catch up or receive precise gap notices. Its [checked waveform](docs/replay_waveform.svg) shows a held packet surviving journal eviction while a healthy subscriber continues.
 
+The [peer-scoped repair journal](targeted-repair.md) batches NACKs
+for the same retained sequence and fetches it once through a private
+cursor. Only the requesting sessions receive packet or miss records.
+The guide includes two checked timing traces and the live-port
+composition contract.
+
 ## Where it fits
 
 An FPGA market-data path can classify an incoming packet and send a copy of the

@@ -108,3 +108,69 @@ waveform-replay: ../scripts/render_vcd_waveform.py
 
 clean:
 	rm -rf build obj_dir
+
+REPAIR_RTL := $(shell cat rtl_repair.f)
+REPAIR_TB := tb_multicast_repair_journal
+REPAIR_PROFILES := repair-main repair-solo repair-wide
+.PHONY: test-repair lint-repair synth-repair formal-repair waveform-repair $(REPAIR_PROFILES)
+
+test: test-repair
+lint: lint-repair
+synth: synth-repair
+formal: formal-repair
+waveform: waveform-repair
+
+define repair_case
+build/repair-$(1).vvp: $(REPAIR_RTL) $(REPAIR_TB).sv rtl_repair.f fanout_status.svh
+	mkdir -p build
+	$(IVERILOG) -g2012 -s $(REPAIR_TB) -P$(REPAIR_TB).PEERS=$(2) -P$(REPAIR_TB).ENTRIES=$(3) \
+		-P$(REPAIR_TB).COALESCE_CYCLES=$(4) -P$(REPAIR_TB).LIVE_PORTS=$(5) -P$(REPAIR_TB).RETAIN=$(6) \
+		-o $$@ -f rtl_repair.f $(REPAIR_TB).sv
+
+repair-$(1): build/repair-$(1).vvp
+	$(PYTHON) -B repair_vectors.py build/repair-$(1).txt --peers $(2) --entries $(3) \
+		--wait $(4) --live $(5) --retain $(6) --seed $(7)
+	$(VVP) $$< +vectors=build/repair-$(1).txt
+endef
+
+$(eval $(call repair_case,main,3,3,4,1,3,15041))
+$(eval $(call repair_case,solo,1,1,0,1,1,11908))
+$(eval $(call repair_case,wide,4,5,6,2,5,15132))
+
+build/repair-faults.vvp: multicast_repair_coordinator.sv tb_repair_backend_faults.sv
+	mkdir -p build
+	$(IVERILOG) -g2012 -s tb_repair_backend_faults -o $@ $^
+
+test-repair: $(REPAIR_PROFILES) build/repair-faults.vvp
+	$(VVP) build/repair-faults.vvp
+
+lint-repair:
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY --top-module multicast_repair_journal -f rtl_repair.f
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY --top-module multicast_repair_journal \
+		-GPEERS=1 -GENTRIES=1 -GCOALESCE_CYCLES=0 -GLIVE_PORTS=1 -GRETAIN=1 -f rtl_repair.f
+
+synth-repair:
+	mkdir -p build
+	$(YOSYS) -Q -q -m slang -l build/repair-synth.log -p 'read_slang --top multicast_repair_journal $(REPAIR_RTL); synth -top multicast_repair_journal -noabc; check -assert; stat'
+
+formal-repair:
+	mkdir -p build
+	cd formal && $(SBY) -f --prefix ../build/repair-formal repair.sby
+
+waveform-repair: build/repair-main.vvp
+	$(PYTHON) -B repair_vectors.py build/repair-wave.txt --cycles 0
+	$(VVP) $< +vectors=build/repair-wave.txt +wave=build/repair-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/repair-wave.vcd docs/repair-waveform.svg \
+		--start 26 --end 88 --title 'One journal seek serves the requested peers while the bystander sees no repair' \
+		--signal '$(REPAIR_TB).n_valid=NACK offered' --signal '$(REPAIR_TB).n_peer=Requesting peer' \
+		--signal '$(REPAIR_TB).nack_status=NACK verdict' --signal '$(REPAIR_TB).private_seek=Private seek' \
+		--signal '$(REPAIR_TB).private_data=Journal packet' --signal '$(REPAIR_TB).m_valid=Repair offers' \
+		--signal '$(REPAIR_TB).m_ready=Peer ready' --signal '$(REPAIR_TB).m_applicable=Current recipients' \
+		--signal '$(REPAIR_TB).live_report_valid=Host report held' --signal '$(REPAIR_TB).peer_sessions=Peer sessions'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/repair-wave.vcd docs/repair-miss-waveform.svg \
+		--start 136 --end 184 --title 'An evicted repair returns a resume boundary only to its requester' \
+		--signal '$(REPAIR_TB).live_valid=Live packet valid' --signal '$(REPAIR_TB).journal_earliest=Retained start' \
+		--signal '$(REPAIR_TB).n_valid=NACK offered' --signal '$(REPAIR_TB).repair_sequence=Repair sequence' \
+		--signal '$(REPAIR_TB).private_seek=Private seek' --signal '$(REPAIR_TB).private_gap=Journal gap' \
+		--signal '$(REPAIR_TB).m_valid=Repair offers' --signal '$(REPAIR_TB).m_applicable=Current recipients' \
+		--signal '$(REPAIR_TB).repair_code=Peer zero status' --signal '$(REPAIR_TB).repair_resume=Reported resume'

@@ -382,3 +382,60 @@ scenario-waveform: build/scenario-main.vvp
 		--signal '$(SCENARIO_TB).done_valid=Receipt valid' \
 		--signal '$(SCENARIO_TB).done_status=Receipt status' \
 		--signal '$(SCENARIO_TB).done_epoch=Receipt policy epoch'
+
+DRAWDOWN := risk_drawdown_guard
+DRAWDOWN_TB := tb_risk_drawdown_guard
+DRAWDOWN_SEED ?= 38319
+DRAWDOWN_CYCLES ?= 1300
+DRAWDOWN_CASES := drawdown-single drawdown-main drawdown-odd
+
+.PHONY: test-drawdown $(DRAWDOWN_CASES) lint-drawdown synth-drawdown formal-drawdown drawdown-waveform
+test: test-drawdown
+lint: lint-drawdown
+synth: synth-drawdown
+waveform: drawdown-waveform
+
+test-drawdown: $(DRAWDOWN_CASES) build/drawdown-link.vvp
+	$(VVP) build/drawdown-link.vvp
+
+define drawdown_case
+build/drawdown-$(1).vvp: $(DRAWDOWN).sv $(DRAWDOWN_TB).sv | build
+	$(IVERILOG) -g2012 -s $(DRAWDOWN_TB) -P$(DRAWDOWN_TB).ACCOUNTS=$(2) -o $$@ $$^
+
+drawdown-$(1): build/drawdown-$(1).vvp
+	$(PYTHON) -B risk_drawdown_vectors.py build/drawdown-$(1).hex --accounts $(2) \
+		--seed $(DRAWDOWN_SEED) --cycles $(DRAWDOWN_CYCLES)
+	$(VVP) $$< +vectors=build/drawdown-$(1).hex
+endef
+
+$(eval $(call drawdown_case,single,1))
+$(eval $(call drawdown_case,main,3))
+$(eval $(call drawdown_case,odd,5))
+
+build/drawdown-link.vvp: $(NATIVE_RTL) $(DRAWDOWN).sv tb_risk_drawdown_link.sv | build
+	$(IVERILOG) -g2012 -s tb_risk_drawdown_link -o $@ $^
+
+lint-drawdown:
+	$(VERILATOR) --lint-only -Wall --top-module $(DRAWDOWN) $(DRAWDOWN).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(DRAWDOWN) -GACCOUNTS=1 $(DRAWDOWN).sv
+
+synth-drawdown: | build
+	$(YOSYS) -Q -q -T -m slang -l build/drawdown-synth.log -p 'read_slang --top $(DRAWDOWN) $(DRAWDOWN).sv; synth -top $(DRAWDOWN) -noabc; check -assert; stat'
+
+formal-drawdown: | build
+	cd formal && $(SBY) -f --prefix ../build/drawdown-formal drawdown.sby
+
+drawdown-waveform: build/drawdown-link.vvp
+	$(VVP) $< +wave=build/drawdown-link.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/drawdown-link.vcd drawdown-waveform.svg \
+		--start 140 --end 367 --title 'An exact loss boundary halts admission while native settlement continues' \
+		--signal 'tb_risk_drawdown_link.clk=Clock' \
+		--signal 'tb_risk_drawdown_link.s_valid=Native request valid' \
+		--signal 'tb_risk_drawdown_link.mark_valid=Adverse mark' \
+		--signal 'tb_risk_drawdown_link.halt_request=Same-edge halt' \
+		--signal 'tb_risk_drawdown_link.trip_accounts=Latched account trip' \
+		--signal 'tb_risk_drawdown_link.m_valid=Native reply valid' \
+		--signal 'tb_risk_drawdown_link.m_tag=Native reply tag' \
+		--signal 'tb_risk_drawdown_link.m_code=Native status' \
+		--signal 'tb_risk_drawdown_link.m_open_notional=Open reserve' \
+		--signal 'tb_risk_drawdown_link.m_executed_notional=Executed amount'

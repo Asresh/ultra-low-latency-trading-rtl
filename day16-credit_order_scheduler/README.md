@@ -9,6 +9,10 @@ The optional [causal order gate](causal-gate.md) delays a dependent
 order until an earlier same-session command has a confirmed success,
 while independent sessions continue dispatching.
 
+The [vector credit gate](vector-credits.md) reserves transmit
+descriptors and packet bytes atomically across both lane and port
+limits. Each lease supports independently reported partial releases.
+
 ## Where it fits
 
 - **Cancel and new-order traffic on one transmit path.** Give cancels a small independent queue and credit budget. If the new-order lane runs out of capacity, a queued cancel with available credit can still compete for the next opportunity. The classifier and session sequencer remain outside the core. Keep dependent messages in the same FIFO or explicitly sequence them upstream. CME Group documents separate cancel and common application message controls on iLink sessions. Those time-window policies belong in the session’s rate controls. The example here budgets local adapter capacity. [CME Group iLink messaging controls](https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457317540/)

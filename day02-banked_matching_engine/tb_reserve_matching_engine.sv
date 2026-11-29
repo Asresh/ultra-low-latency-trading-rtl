@@ -56,7 +56,7 @@ module tb_reserve_matching_engine #(
         $fdisplay(trace, "%0d %b %b %b %b %b %h %h %h %h %h %h %h %h %h %h",
             cycles, rst, s_valid, s_ready, m_valid, m_ready, s_bank, s_tag, s_command,
             m_bank, m_tag, m_command_sequence, m_event_sequence, m_order_id,
-            m_result, dut.lane_valid);
+            m_result, dut.engine.lane_valid);
         cycles <= cycles + 1;
     end
 

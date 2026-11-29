@@ -24,6 +24,8 @@ The [banked auction scheduler](docs/scheduled_auction.md) arms one deadline for 
 
 The optional native cutover connects a scheduled close directly to the reserve matcher. It fences the selected continuous bank, transfers verified carry rows into an empty destination and resumes matching after a native commit. [On-chip handoff, failure handling and verified waveform](docs/native_auction_cutover.md)
 
+The optional cohort checkpoint captures several continuous books at a common cut and restores their original order ranks and reserve metadata on one edge. Destination admission revisions protect deliberate replacement while neighboring banks keep matching. [Cohort protocol, recoverable image and verified waveforms](docs/cohort_checkpoint.md)
+
 ## Hardware architecture
 
 ```mermaid

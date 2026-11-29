@@ -297,3 +297,70 @@ waveform-cutover: $(BUILD)/cutover/default/native.vvp
 		--signal '$(CUTOVER_TB).host_offer=Subsequent order valid' \
 		--signal '$(CUTOVER_TB).host_ready=Subsequent order ready' \
 		--signal '$(CUTOVER_TB).native_maker=Native affected order'
+
+COHORT_TOP := reserve_cohort_checkpoint
+COHORT_TB := tb_reserve_cohort_checkpoint
+COHORT_RTL := $(RESERVE_RTL) reserve_cohort_checkpoint.sv
+COHORT_TOOLS := cohort_checkpoint.py cohort_verify.py
+COHORT_PROFILES := normal small wide
+COHORT_TARGETS := $(addprefix test-cohort-,$(COHORT_PROFILES))
+COHORT_BINARIES := $(addsuffix /native.vvp,$(addprefix $(BUILD)/cohort/,$(COHORT_PROFILES)))
+COHORT_SEED ?= 30813
+COHORT_TRIALS ?= 28
+
+.PHONY: test-cohort $(COHORT_TARGETS) lint-cohort synth-cohort formal-cohort waveform-cohort
+test regress: test-cohort
+lint: lint-cohort
+synth: synth-cohort
+
+test-cohort: $(COHORT_TARGETS)
+	$(PYTHON) -B -m unittest test_cohort_checkpoint
+
+$(COHORT_BINARIES): $(BUILD)/cohort/%/native.vvp: $(COHORT_RTL) $(COHORT_TB).sv $(COHORT_TOOLS) reserve_codes.svh
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(COHORT_TB) `$(PYTHON) -B cohort_verify.py parameters --profile $*` \
+		-o $@ $(COHORT_RTL) $(COHORT_TB).sv
+
+$(COHORT_TARGETS): test-cohort-%: $(BUILD)/cohort/%/native.vvp
+	$(PYTHON) -B cohort_verify.py generate $(BUILD)/cohort/$* --profile $* \
+		--seed $(COHORT_SEED) --trials $(COHORT_TRIALS)
+	$(VVP) $< +vectors=$(BUILD)/cohort/$*/vectors.txt +trace=$(BUILD)/cohort/$*/native.txt
+	$(PYTHON) -B cohort_verify.py audit $(BUILD)/cohort/$* --profile $*
+
+lint-cohort:
+	$(VERILATOR) --lint-only -Wall --top-module $(COHORT_TOP) $(COHORT_RTL)
+
+synth-cohort:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BUILD)/cohort-synth.log -p 'read_slang --top $(COHORT_TOP) $(COHORT_RTL); synth -top $(COHORT_TOP) -noabc; check -assert; stat'
+
+formal-cohort:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/formal-cohort cohort_checkpoint.sby
+
+waveform-cohort: $(BUILD)/cohort/normal/native.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B cohort_verify.py generate $(BUILD)/cohort/wave --trials 0
+	$(VVP) $< +vectors=$(BUILD)/cohort/wave/vectors.txt +trace=$(BUILD)/cohort/wave/native.txt \
+		+wave=$(BUILD)/cohort/wave/matcher.vcd
+	$(PYTHON) -B cohort_verify.py audit $(BUILD)/cohort/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cohort/wave/matcher.vcd docs/cohort_checkpoint_export.svg \
+		--start 355 --end 940 --title 'Common-cut export waits for the prior ordinary receipt' \
+		--signal '$(COHORT_TB).frozen=Selected banks fenced' \
+		--signal '$(COHORT_TB).m_valid=Earlier native receipt valid' \
+		--signal '$(COHORT_TB).m_ready=Earlier native receipt ready' \
+		--signal '$(COHORT_TB).export_valid=Export record valid' \
+		--signal '$(COHORT_TB).export_ready=Export record ready' \
+		--signal '$(COHORT_TB).export_kind=Header, row or seal' \
+		--signal '$(COHORT_TB).export_bank=Record bank' \
+		--signal '$(COHORT_TB).done_valid=Export verdict valid'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cohort/wave/matcher.vcd docs/cohort_checkpoint_restore.svg \
+		--start 1600 --end 2240 --title 'Prepared reserve books publish together on the operator edge' \
+		--signal '$(COHORT_TB).frozen=Selected banks fenced' \
+		--signal '$(COHORT_TB).prepared_banks=Native stages ready' \
+		--signal '$(COHORT_TB).restore_waiting=Operator decision open' \
+		--signal '$(COHORT_TB).m_valid=Peer native receipt valid' \
+		--signal '$(COHORT_TB).decision_valid=Operator offer' \
+		--signal '$(COHORT_TB).atomic_publish=Same-edge publication' \
+		--signal '$(COHORT_TB).live_orders=Packed live order counts' \
+		--signal '$(COHORT_TB).revisions=Packed admission revisions' \
+		--signal '$(COHORT_TB).done_valid=Restore verdict valid'

@@ -195,3 +195,58 @@ inventory-waveform: $(BUILD)/inventory-main.vvp $(BUILD)/inventory-main.hex
 		--signal '$(INVENTORY_SCOPE).m_instrument=Instrument' \
 		--signal '$(INVENTORY_SCOPE).m_bid_size=Offered bid size' \
 		--signal '$(INVENTORY_SCOPE).m_ask_size=Offered ask size'
+
+SELF_MATCH_RTL := quote_self_match_guard.sv
+SELF_MATCH_TB := tb_quote_self_match_guard
+.PHONY: self-match-test self-match-lint self-match-synth self-match-formal self-match-waveform
+
+test regress: self-match-test
+lint: self-match-lint
+synth: self-match-synth
+formal: self-match-formal
+waveform: self-match-waveform
+
+define self_match_case
+$(BUILD)/self-match-$(1).vvp: $(SELF_MATCH_TB).sv $(SELF_MATCH_RTL)
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -s $(SELF_MATCH_TB) -P$(SELF_MATCH_TB).SLOTS=$(1) -P$(SELF_MATCH_TB).GEN_W=$(2) -o $$@ $$^
+
+.PHONY: self-match-$(1)
+self-match-$(1): $(BUILD)/self-match-$(1).vvp
+	$(PYTHON) -B self_match_vectors.py $(BUILD)/self-match-$(1).txt --slots $(1) --gen-width $(2) --seed $(3)
+	$(VVP) $$< +vectors=$(BUILD)/self-match-$(1).txt
+endef
+
+$(eval $(call self_match_case,1,3,191))
+$(eval $(call self_match_case,4,3,50315))
+$(eval $(call self_match_case,8,8,52002))
+
+$(BUILD)/self-match-bridge.vvp: tb_quote_self_match_bridge.sv $(SELF_MATCH_RTL) quote_order_bridge.sv
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -s tb_quote_self_match_bridge -o $@ $^
+
+self-match-test: self-match-1 self-match-4 self-match-8 $(BUILD)/self-match-bridge.vvp
+	$(VVP) $(BUILD)/self-match-bridge.vvp
+
+self-match-lint:
+	$(VERILATOR) --lint-only -Wall --top-module quote_self_match_guard $(SELF_MATCH_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module quote_self_match_guard -GSLOTS=1 -GINSTRUMENTS=1 -GVENUES=1 $(SELF_MATCH_RTL)
+
+self-match-synth:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/self-match-synth.log -p 'read_slang --top quote_self_match_guard $(SELF_MATCH_RTL); synth -top quote_self_match_guard -noabc; check -assert; stat'
+
+self-match-formal:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix "$(abspath $(BUILD)/self-match-formal)" self_match.sby
+
+self-match-waveform: $(BUILD)/self-match-4.vvp
+	$(PYTHON) -B self_match_vectors.py $(BUILD)/self-match-wave.txt --cycles 0
+	$(VVP) $< +vectors=$(BUILD)/self-match-wave.txt +wave=$(BUILD)/self-match-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/self-match-wave.vcd self-match-waveform.svg \
+		--start 20 --end 155 --title 'Self-match guard · A confirmed close releases the crossing constraint' \
+		--signal '$(SELF_MATCH_TB).s_valid=Order candidate' --signal '$(SELF_MATCH_TB).s_ready=Admission ready' \
+		--signal '$(SELF_MATCH_TB).s_price=Candidate price' --signal '$(SELF_MATCH_TB).m_valid=Admission receipt' \
+		--signal '$(SELF_MATCH_TB).m_ready=Receipt ready' --signal '$(SELF_MATCH_TB).m_status=Admission status' \
+		--signal '$(SELF_MATCH_TB).m_blocker_confirmed=Confirmed blocker' --signal '$(SELF_MATCH_TB).e_valid=Venue evidence' \
+		--signal '$(SELF_MATCH_TB).e_op=Evidence operation' --signal '$(SELF_MATCH_TB).confirmed_slots=Confirmed slots'

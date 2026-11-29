@@ -7,3 +7,5 @@ dma_fabric_arbiter.sv
 dma_axi_bank_mux.sv
 dma_bank_control.sv
 banked_host_dma.sv
+dma_cq_notifications.sv
+dma_banked_cq_notify.sv

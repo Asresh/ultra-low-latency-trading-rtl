@@ -422,12 +422,18 @@ module tb_dma_banked #(
         $display("PASS banked DMA faults: isolated CQ B failure, split read/write quarantine, reset recovery");
     endtask
 
+`include "tb_dma_cq_notify.svh"
+
     initial begin : test
         string wave;
         if ($value$plusargs("waves=%s",wave)) begin
             $dumpfile(wave);
             $dumpvars(1,tb_dma_banked);
             $dumpvars(1,tb_dma_banked.dut.memory_fabric);
+        end
+        if ($test$plusargs("notifications")) begin
+            notification_fixture();
+            $finish;
         end
         if ($value$plusargs("capture=%s",capture_path)) begin
             capture_meta = $fopen({capture_path,"/cursors.txt"},"w");

@@ -174,6 +174,7 @@ $(BANKED_BINS): $(BANKED_BUILD)/top-%.vvp: tb_dma_banked.sv $(MEMORY_MODEL) $(RT
 		-Ptb_dma_banked.RING_LOG=$(if $(filter 2,$*),2,3) \
 		-Ptb_dma_banked.MAX_BURST=$(if $(filter 5,$*),5,4) \
 		-o $@ -f rtl.f $< $(MEMORY_MODEL)
+$(BANKED_BINS): tb_dma_cq_notify.svh
 
 lint-banked:
 	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module $(BANKED_TOP) -f rtl.f
@@ -207,6 +208,52 @@ waveform-banked: $(BANKED_BUILD)/top-3.vvp ../scripts/render_vcd_waveform.py
 		--signal 'tb_dma_banked.packet_last=Final packet beat' \
 		--signal 'tb_dma_banked.cq_zero=Bank 0 CQ tail' \
 		--signal 'tb_dma_banked.cq_bulk=Bank 2 CQ tail'
+
+NOTIFY_BUILD := $(BUILD)/notify
+NOTIFY_RTL := dma_cq_notifications.sv dma_banked_cq_notify.sv
+.PHONY: test-notifications lint-notifications synth-notifications formal-notifications waveform-notifications
+test: test-notifications
+lint: lint-notifications
+synth: synth-notifications
+
+test-notifications: $(BANKED_BUILD)/top-3.vvp
+	$(VVP) $< +notifications
+	$(PYTHON) -B verify_cq_notifications.py --build $(NOTIFY_BUILD)/cycles --iverilog "$(IVERILOG)" --vvp "$(VVP)"
+
+lint-notifications:
+	$(VERILATOR) --lint-only -Wall --top-module dma_banked_cq_notify $(NOTIFY_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module dma_cq_notifications -GBANKS=1 -GRING_LOG=1 -GAGE_W=4 -GEPOCH_W=2 dma_cq_notifications.sv
+
+synth-notifications:
+	mkdir -p $(NOTIFY_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(NOTIFY_BUILD)/synth.log -p 'read_slang --top dma_banked_cq_notify $(NOTIFY_RTL); synth -top dma_banked_cq_notify -noabc; check -assert; stat'
+
+formal-notifications:
+	mkdir -p $(NOTIFY_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(NOTIFY_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_CQ_NOTIFY --top dma_cq_notifications -G BANKS=2 -G RING_LOG=1 -G AGE_W=3 -G EPOCH_W=2 dma_cq_notifications.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 16 -set-assumes -prove-asserts -verify'
+
+waveform-notifications: $(BANKED_BUILD)/top-3.vvp ../scripts/render_vcd_waveform.py
+	mkdir -p $(NOTIFY_BUILD)
+	$(VVP) $< +notifications +waves=$(NOTIFY_BUILD)/notifications.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(NOTIFY_BUILD)/notifications.vcd completion-batch-waveform.svg \
+		--start 185 --end 1650 --title 'Day 08 · Committed CQ batches and held notification epochs' \
+		--signal 'tb_dma_banked.block_write_response=Memory holds B' \
+		--signal 'tb_dma_banked.observed_cq0=Bank 0 committed CQ tail' \
+		--signal 'tb_dma_banked.observed_head0=Bank 0 released CQ head' \
+		--signal 'tb_dma_banked.observed_threshold0=Adaptive threshold' \
+		--signal 'tb_dma_banked.note_valid=Notification valid' \
+		--signal 'tb_dma_banked.note_ready=Notification sink ready' \
+		--signal 'tb_dma_banked.note_epoch=Held report epoch' \
+		--signal 'tb_dma_banked.observed_epoch0=Current bank 0 epoch'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(NOTIFY_BUILD)/notifications.vcd completion-timeout-waveform.svg \
+		--start 1840 --end 2850 --title 'Day 08 · Partial host release moves the timeout to the surviving CQ slot' \
+		--signal 'tb_dma_banked.observed_cq1=Bank 1 committed CQ tail' \
+		--signal 'tb_dma_banked.observed_head1=Bank 1 released CQ head' \
+		--signal 'tb_dma_banked.note_bank=Notification bank' \
+		--signal 'tb_dma_banked.note_reason=Notification reason' \
+		--signal 'tb_dma_banked.note_age=Oldest eligible slot age' \
+		--signal 'tb_dma_banked.note_valid=Notification valid' \
+		--signal 'tb_dma_banked.note_ready=Notification sink ready'
 	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BANKED_BUILD)/waveform/banked.vcd banked_duplex_waveform.svg \
 		--start 2140 --end 2810 --title 'Day 08 · Read progress during a held write response' \
 		--signal 'tb_dma_banked.block_write_response=Memory holds B' \

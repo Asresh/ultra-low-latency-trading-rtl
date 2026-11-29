@@ -12,6 +12,8 @@ The [restart journal](queue_checkpoint.md) preserves host submission intent and 
 
 The [banked duplex DMA top](banked_dma.md) gives each logical queue its own transfer worker and capture lane while sharing one 64-bit AXI memory port. The [isolation waveform](banked_isolation_waveform.svg) shows a peer queue retiring behind two stalled streams, and the [duplex waveform](banked_duplex_waveform.svg) shows reads progressing while a completion write response is held.
 
+The optional [completion notification broker](completion_notifications.md) coalesces committed CQ records into held MSI-style reports. Its [batch trace](completion-batch-waveform.svg) shows host credit adapting the batch threshold while a report remains held across reconfiguration.
+
 ```mermaid
 flowchart LR
     Host["Host rings and doorbells"] --> Queues["Queue table<br/>credits, bounds and IRQ"]

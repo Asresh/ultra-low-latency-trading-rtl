@@ -7,7 +7,7 @@ SBY ?= sby
 BUILD := build
 TOP := fixed_point_notional
 RTL := $(shell cat rtl.f)
-HEADERS := notional_codes.svh
+HEADERS := notional_codes.svh position_basis_fields.svh
 PROFILES := 0 8 31
 
 .PHONY: all test lint synth formal demo waveform clean
@@ -305,3 +305,82 @@ carry-waveform: ../scripts/render_vcd_waveform.py
 		--signal '$(CARRY_TB).m_exhausted=Sequence exhausted' \
 		--signal '$(CARRY_TB).m_parity=Cumulative parity' \
 		--signal '$(CARRY_TB).m_residual=Signed residual'
+
+POSITION_TB := tb_position_basis
+POSITION_TOOLS := position_basis_verify.py position_basis_model.py
+POSITION_PROFILES := main tiny extreme linked
+POSITION_TARGETS := $(addprefix position-case-,$(POSITION_PROFILES))
+POSITION_SEED ?= 7189
+POSITION_EVENTS ?= 180
+POSITION_BUILD := $(BUILD)/position
+
+.PHONY: position-test $(POSITION_TARGETS) position-lint position-synth position-formal position-waveform
+
+test: position-test
+lint: position-lint
+synth: position-synth
+formal: position-formal
+waveform: position-waveform
+
+$(POSITION_BUILD)/%.vvp: $(POSITION_TB).sv $(RTL) $(HEADERS) $(POSITION_TOOLS) rtl.f
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -I. -s $(POSITION_TB) \
+		$$($(PYTHON) -B position_basis_verify.py params --profile $*) \
+		-o $@ -f rtl.f $<
+
+$(POSITION_TARGETS): position-case-%: $(POSITION_BUILD)/%.vvp
+	$(PYTHON) -B position_basis_verify.py build $(POSITION_BUILD)/$*.txt --profile $* \
+		--events $(POSITION_EVENTS) --seed $(POSITION_SEED)
+	$(VVP) $< +vectors=$(POSITION_BUILD)/$*.txt +capture=$(POSITION_BUILD)/$*.hex
+
+position-test: $(POSITION_TARGETS)
+	$(PYTHON) -B -m unittest test_position_checkpoint
+	$(PYTHON) -B position_checkpoint.py capture $(POSITION_BUILD)/linked.hex \
+		$(POSITION_BUILD)/sealed.json --profile linked
+
+position-lint:
+	$(VERILATOR) --lint-only -Wall -I. --top-module position_basis_ledger cash_variable_divider.sv position_basis_ledger.sv
+	$(VERILATOR) --lint-only -Wall -I. --top-module position_basis_ledger -GBOOKS=1 -GPRICE_W=1 \
+		-GPOS_W=1 -GQTY_W=1 -GPNL_W=2 cash_variable_divider.sv position_basis_ledger.sv
+	$(VERILATOR) --lint-only -Wall -I. --top-module position_settlement_link -f rtl.f
+
+position-synth:
+	mkdir -p $(POSITION_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(POSITION_BUILD)/synth.log -p 'read_slang -I. --top position_settlement_link $(RTL); synth -top position_settlement_link -noabc; check -assert; stat'
+
+position-formal:
+	mkdir -p $(POSITION_BUILD)
+	cd formal && $(SBY) -f --prefix "$(abspath $(POSITION_BUILD)/formal)" position_basis.sby
+
+position-waveform: $(POSITION_BUILD)/main.vvp $(POSITION_BUILD)/linked.vvp
+	$(PYTHON) -B position_basis_verify.py build $(POSITION_BUILD)/wave.txt --wave
+	$(VVP) $(POSITION_BUILD)/main.vvp +vectors=$(POSITION_BUILD)/wave.txt +wave=$(POSITION_BUILD)/direct.vcd
+	$(PYTHON) -B position_basis_verify.py build $(POSITION_BUILD)/wave-linked.txt --profile linked --wave
+	$(VVP) $(POSITION_BUILD)/linked.vvp +vectors=$(POSITION_BUILD)/wave-linked.txt +wave=$(POSITION_BUILD)/linked.vcd +capture=$(POSITION_BUILD)/wave-linked.hex
+	$(PYTHON) -B position_checkpoint.py capture $(POSITION_BUILD)/wave-linked.hex $(POSITION_BUILD)/wave-sealed.json --profile linked
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(POSITION_BUILD)/direct.vcd position-cost-basis.svg \
+		--start 630 --end 1115 --title 'Average cost preserves the allocation residual through a signed reversal' \
+		--signal '$(POSITION_TB).m_valid=Accounting Result Valid' \
+		--signal '$(POSITION_TB).m_ready=Accounting Result Ready' \
+		--signal '$(POSITION_TB).m_op=Accounting Operation' \
+		--signal '$(POSITION_TB).m_status=Result Status' \
+		--signal '$(POSITION_TB).held_qty=Held Quantity' \
+		--signal '$(POSITION_TB).held_short=Short Position' \
+		--signal '$(POSITION_TB).held_basis=Remaining Basis' \
+		--signal '$(POSITION_TB).allocation_remainder=Allocation Remainder' \
+		--signal '$(POSITION_TB).m_released=Released Basis' \
+		--signal '$(POSITION_TB).m_opened=New Basis' \
+		--signal '$(POSITION_TB).m_realized_delta=Signed Gross Realized Delta' \
+		--signal '$(POSITION_TB).m_unrealized=Signed Mark P&L'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(POSITION_BUILD)/linked.vcd position-native-link.svg \
+		--start 50 --end 2020 --title 'Native calculator receipts stay associated across concurrent fills and stalls' \
+		--signal '$(POSITION_TB).s_valid=Command Valid' \
+		--signal '$(POSITION_TB).s_ready=Command Ready' \
+		--signal '$(POSITION_TB).waiting_trades=Paired Native Trades' \
+		--signal '$(POSITION_TB).m_valid=Accounting Result Valid' \
+		--signal '$(POSITION_TB).m_ready=Accounting Result Ready' \
+		--signal '$(POSITION_TB).m_book=Result Book' \
+		--signal '$(POSITION_TB).m_tag=Original Caller Tag' \
+		--signal '$(POSITION_TB).m_status=Accounting Status' \
+		--signal '$(POSITION_TB).m_native_status=Native Status' \
+		--signal '$(POSITION_TB).held_basis=Exact Raw Basis'

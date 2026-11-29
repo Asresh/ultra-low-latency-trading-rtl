@@ -167,3 +167,52 @@ clean:
 	rm -rf $(BUILD)
 
 .SECONDARY:
+
+COHORT_RTL := replay_packet_cohort.sv
+COHORT_TB := tb_replay_packet_cohort
+.PHONY: test-cohort lint-cohort synth-cohort formal-cohort waveform-cohort
+test: test-cohort
+lint: lint-cohort
+synth: synth-cohort
+formal: formal-cohort
+waveform: waveform-cohort
+
+define cohort_case
+$(BUILD)/cohort-$(1).vvp: $(COHORT_TB).sv $(COHORT_RTL) | $(BUILD)
+	$(IVERILOG) -g2012 -s $(COHORT_TB) -P$(COHORT_TB).LANES=$(2) \
+		-P$(COHORT_TB).DEPTH=$(3) -P$(COHORT_TB).DATA_W=$(4) -o $$@ $$^
+$(BUILD)/cohort-$(1).hex: replay_cohort_vectors.py | $(BUILD)
+	$(PYTHON) -B replay_cohort_vectors.py $$@ --lanes $(2) --depth $(3) --data $(4) --seed $(5)
+.PHONY: cohort-$(1)
+cohort-$(1): $(BUILD)/cohort-$(1).vvp $(BUILD)/cohort-$(1).hex
+	$(VVP) $$< +tape=$(BUILD)/cohort-$(1).hex
+endef
+
+$(eval $(call cohort_case,main,3,5,32,95527))
+$(eval $(call cohort_case,solo,1,1,16,69515))
+$(eval $(call cohort_case,wide,4,7,64,58032))
+
+$(BUILD)/cohort-link.vvp: tb_replay_cohort_link.sv $(COHORT_RTL) banked_stream_replayer.sv timestamped_stream_replayer.sv replay_event_store.sv replay_codes.svh | $(BUILD)
+	$(IVERILOG) -g2012 -I. -s tb_replay_cohort_link -o $@ $(filter %.sv,$^)
+
+test-cohort: cohort-main cohort-solo cohort-wide $(BUILD)/cohort-link.vvp
+	$(VVP) $(BUILD)/cohort-link.vvp
+
+lint-cohort:
+	$(VERILATOR) --lint-only -Wall --top-module replay_packet_cohort $(COHORT_RTL)
+
+synth-cohort: | $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/cohort-synth.log -p 'read_slang --top replay_packet_cohort $(COHORT_RTL); synth -top replay_packet_cohort -noabc; check -assert; stat'
+
+formal-cohort: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/cohort-formal cohort.sby
+
+waveform-cohort: $(BUILD)/cohort-main.vvp $(BUILD)/cohort-main.hex
+	$(VVP) $< +tape=$(BUILD)/cohort-main.hex +wave=$(BUILD)/cohort.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cohort.vcd cohort-waveform.svg \
+		--start 28 --end 490 --title 'Replay cohort · Simultaneous start and isolated sink stalls' \
+		--signal '$(COHORT_TB).s_begin_valid=Experiment offered' \
+		--signal '$(COHORT_TB).i_valid=Incoming frames' --signal '$(COHORT_TB).launched=Common launch' \
+		--signal '$(COHORT_TB).m_valid=Lane offers' --signal '$(COHORT_TB).m_ready=Lane ready' \
+		--signal '$(COHORT_TB).m_last=Final beats' --signal '$(COHORT_TB).done_valid=Experiment receipt' \
+		--signal '$(COHORT_TB).done_late=Per-lane late transfers'

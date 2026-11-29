@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 19
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top replay_packet_cohort -D FORMAL_COHORT -G LANES=2 -G DEPTH=2 -G DATA_W=8 -G RUN_W=2 -G TIME_W=4 -G DELAY_W=3 replay_packet_cohort.sv
+prep -top replay_packet_cohort
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../replay_packet_cohort.sv

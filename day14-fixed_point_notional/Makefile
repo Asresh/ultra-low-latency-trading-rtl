@@ -251,3 +251,57 @@ split-test: split-test-link
 
 split-test-link: $(BUILD)/cash-link.vvp
 	$(VVP) $<
+
+CARRY_RTL := cash_carry_quantizer.sv
+CARRY_HEADER := cash_carry_codes.svh
+CARRY_TB := tb_cash_carry_quantizer
+CARRY_BUILD := $(BUILD)/carry
+.PHONY: carry-test carry-lint carry-synth carry-formal carry-waveform
+test: carry-test
+lint: carry-lint
+synth: carry-synth
+formal: carry-formal
+waveform: carry-waveform
+
+$(CARRY_BUILD)/fill-link.vvp: tb_cash_carry_fills.sv $(CARRY_RTL) $(CARRY_HEADER) fixed_point_notional.sv notional_divide.sv
+	mkdir -p $(CARRY_BUILD)
+	$(IVERILOG) -g2012 -I. -s tb_cash_carry_fills -o $@ $(filter %.sv,$^)
+
+carry-test: $(CARRY_BUILD)/fill-link.vvp
+	$(VVP) $<
+	$(PYTHON) -B verify_cash_carry.py --build $(CARRY_BUILD) --iverilog "$(IVERILOG)" --vvp "$(VVP)"
+
+carry-lint:
+	$(VERILATOR) --lint-only -Wall -I. --top-module cash_carry_quantizer $(CARRY_RTL)
+	$(VERILATOR) --lint-only -Wall -I. --top-module cash_carry_quantizer -GACCOUNTS=1 -GRAW_W=2 -GFRACTION_BITS=1 -GEPOCH_W=1 -GSEQ_W=1 -GTAG_W=1 $(CARRY_RTL)
+
+carry-synth:
+	mkdir -p $(CARRY_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(CARRY_BUILD)/synth.log -p 'read_slang -I. --top cash_carry_quantizer $(CARRY_RTL); synth -top cash_carry_quantizer -noabc; check -assert; stat'
+
+carry-formal:
+	mkdir -p $(CARRY_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(CARRY_BUILD)/shadow-proof.log -p 'read_slang -I. --formal -D FORMAL_CASH_CARRY --top cash_carry_quantizer -G ACCOUNTS=2 -G RAW_W=7 -G FRACTION_BITS=3 -G EPOCH_W=3 -G SEQ_W=3 -G TAG_W=3 $(CARRY_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+	$(YOSYS) -Q -q -T -m slang -l $(CARRY_BUILD)/edge-proof.log -p 'read_slang -I. --formal -D FORMAL_CASH_CARRY --top cash_carry_quantizer -G ACCOUNTS=1 -G RAW_W=2 -G FRACTION_BITS=1 -G EPOCH_W=2 -G SEQ_W=2 -G TAG_W=2 $(CARRY_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+
+carry-waveform: ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B verify_cash_carry.py --example --build $(CARRY_BUILD) --iverilog "$(IVERILOG)" --vvp "$(VVP)"
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(CARRY_BUILD)/worked/carry.vcd cash-carry-waveform.svg \
+		--start 55 --end 190 --title 'Cash carry · Cumulative nearest-even settlement across both signs' \
+		--signal '$(CARRY_TB).s_valid=Cash request valid' \
+		--signal '$(CARRY_TB).s_raw=Signed raw input' \
+		--signal '$(CARRY_TB).m_ready=Result sink ready' \
+		--signal '$(CARRY_TB).m_account=Result account' \
+		--signal '$(CARRY_TB).m_delta=Signed whole-unit delta' \
+		--signal '$(CARRY_TB).m_residual=Signed fractional residual' \
+		--signal '$(CARRY_TB).m_parity=Cumulative parity'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(CARRY_BUILD)/worked/carry.vcd cash-carry-restore-waveform.svg \
+		--start 250 --end 445 --title 'Cash carry · Preserve residue and parity while fencing old posts' \
+		--signal '$(CARRY_TB).m_op=Result operation' \
+		--signal '$(CARRY_TB).m_status=Result status' \
+		--signal '$(CARRY_TB).m_epoch=Result account epoch' \
+		--signal '$(CARRY_TB).m_next_sequence=Next expected sequence' \
+		--signal '$(CARRY_TB).m_active=Account active' \
+		--signal '$(CARRY_TB).m_exhausted=Sequence exhausted' \
+		--signal '$(CARRY_TB).m_parity=Cumulative parity' \
+		--signal '$(CARRY_TB).m_residual=Signed residual'

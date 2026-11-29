@@ -1,0 +1,24 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 16
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top eth_gate_scheduler -D FORMAL_GATE -G PHASE_W=3 -G EPOCH_W=2 eth_gate_scheduler.sv eth_packet_arbiter.sv
+prep -top eth_gate_scheduler
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../eth_gate_scheduler.sv
+../eth_packet_arbiter.sv

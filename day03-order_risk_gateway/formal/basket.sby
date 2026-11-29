@@ -1,0 +1,26 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 53
+examples: mode cover
+examples: depth 53
+
+[engines]
+safety: abc bmc3
+examples: smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_BASKET --top risk_basket_gateway -G NUM_ACCOUNTS=1 -G NUM_INSTRUMENTS=1 -G ORDER_SLOTS=2 -G TAG_W=2 -G PRICE_W=2 -G QTY_W=2 -G GEN_W=2 -G EVENT_W=2 -G ID_W=3 -G MAX_LEGS=2 risk_native_context.sv risk_portfolio_ledger.sv risk_portfolio_context.sv risk_checkpoint_gate.sv risk_basket_lane.sv risk_basket_gateway.sv
+prep -top risk_basket_gateway
+
+[files]
+../risk_native_context.sv
+../risk_portfolio_ledger.sv
+../risk_portfolio_context.sv
+../risk_checkpoint_gate.sv
+../risk_basket_lane.sv
+../risk_basket_gateway.sv

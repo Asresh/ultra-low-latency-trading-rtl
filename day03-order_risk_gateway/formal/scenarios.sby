@@ -1,0 +1,24 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 19
+examples: mode cover
+examples: depth 19
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_SCENARIOS --top risk_scenario_gate -G ACCOUNTS=1 -G INSTRUMENTS=1 -G SCENARIOS=1 -G MAX_ROWS=2 -G POS_W=3 -G SHOCK_W=2 -G EPOCH_W=2 risk_scenario_gate.sv
+prep -top risk_scenario_gate
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../risk_scenario_gate.sv

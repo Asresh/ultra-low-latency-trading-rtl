@@ -12,9 +12,10 @@ cover: depth 26
 smtbmc boolector
 
 [script]
-read -formal -sv hft_order_risk_gateway.sv formal_gateway.sv
+read -formal -sv risk_native_context.sv hft_order_risk_gateway.sv formal_gateway.sv
 prep -top formal_gateway
 
 [files]
+../risk_native_context.sv
 ../hft_order_risk_gateway.sv
 formal_gateway.sv

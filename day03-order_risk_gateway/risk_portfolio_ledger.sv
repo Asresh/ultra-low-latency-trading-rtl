@@ -8,6 +8,7 @@ module risk_portfolio_ledger #(
     parameter integer SLOTS = 8,
     parameter integer AMOUNT_W = 40,
     parameter integer TOTAL_W = 48,
+    parameter integer CONTEXT_W = 1,
     localparam integer ACCOUNT_W = ACCOUNTS > 1 ? $clog2(ACCOUNTS) : 1,
     localparam integer COUNT_W = $clog2(SLOTS + 1)
 ) (
@@ -53,7 +54,12 @@ module risk_portfolio_ledger #(
     output wire [TOTAL_W-1:0]           view_turnover,
     output wire [COUNT_W-1:0]           view_orders,
     output wire [31:0]                  view_epoch,
-    output logic [31:0]                 epoch
+    output logic [31:0]                 epoch,
+
+    input wire context_write,
+    input wire [31:0] context_index,
+    input wire [CONTEXT_W-1:0] context_in,
+    output logic [CONTEXT_W-1:0] context_out
 );
     localparam integer SCOPE_W = $clog2(ACCOUNTS + 1);
     localparam [SCOPE_W-1:0] FIRM = SCOPE_W'(ACCOUNTS);
@@ -71,6 +77,19 @@ module risk_portfolio_ledger #(
     logic [TOTAL_W-1:0] gross_limit [0:ACCOUNTS];
     logic [COUNT_W-1:0] count_limit [0:ACCOUNTS];
     logic [TOTAL_W-1:0] usage_limit [0:ACCOUNTS];
+
+    localparam integer SCOPE_CONTEXT_W = 4*TOTAL_W+2*COUNT_W+3;
+    wire [SCOPE_W-1:0] context_slot = SCOPE_W'(context_index);
+
+    always @* begin
+        context_out = '0;
+        if (context_index <= ACCOUNTS)
+            context_out = CONTEXT_W'({gross[context_slot],turnover[context_slot],orders[context_slot],
+                                      mask[context_slot],gross_limit[context_slot],
+                                      count_limit[context_slot],usage_limit[context_slot]});
+        else if (context_index == ACCOUNTS+1)
+            context_out = CONTEXT_W'(epoch);
+    end
 
     wire account_ok = {1'b0, account} < (ACCOUNT_W+1)'(ACCOUNTS);
     wire [SCOPE_W-1:0] a_idx = account_ok ? SCOPE_W'(account) : '0;
@@ -178,6 +197,13 @@ module risk_portfolio_ledger #(
                 count_limit[i] <= 0;
                 usage_limit[i] <= 0;
             end
+        end else if (context_write) begin
+            if (context_index <= ACCOUNTS)
+                {gross[context_slot],turnover[context_slot],orders[context_slot],
+                 mask[context_slot],gross_limit[context_slot],count_limit[context_slot],
+                 usage_limit[context_slot]} <= SCOPE_CONTEXT_W'(context_in);
+            else if (context_index == ACCOUNTS+1)
+                epoch <= 32'(context_in);
         end else begin
             if (update) begin
                 gross[a_idx] <= next_account_gross;

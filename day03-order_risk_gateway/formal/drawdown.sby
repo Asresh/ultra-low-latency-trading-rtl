@@ -1,0 +1,24 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 15
+examples: mode cover
+examples: depth 15
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_DRAWDOWN --top risk_drawdown_guard -G ACCOUNTS=2 -G MARK_W=3 -G TICK_W=3 -G SEQ_W=2 -G GEN_W=2 risk_drawdown_guard.sv
+prep -top risk_drawdown_guard
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../risk_drawdown_guard.sv

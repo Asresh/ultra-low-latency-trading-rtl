@@ -120,3 +120,54 @@ waveform:
 		--signal 'tb_message_rate_gate.out_valid=Forward valid' \
 		--signal 'tb_message_rate_gate.out_ready=Forward ready' \
 		--signal 'tb_message_rate_gate.out_tag=Forward tag'
+
+SLIDING_RTL := quota_window_projection.sv sliding_quota_guard.sv sliding_quota_gate.sv
+SLIDING_TB := tb_sliding_quota_guard
+.PHONY: test-sliding lint-sliding synth-sliding formal-sliding waveform-sliding
+test: test-sliding
+lint: lint-sliding
+synth: synth-sliding
+formal: formal-sliding
+waveform: waveform-sliding
+
+define sliding_case
+build/sliding-$(1).vvp: $(SLIDING_RTL) $(SLIDING_TB).sv | build
+	$(IVERILOG) -g2012 -s $(SLIDING_TB) -P$(SLIDING_TB).SESSIONS=$(2) \
+		-P$(SLIDING_TB).HISTORY_LOG=$(3) -P$(SLIDING_TB).COST_W=$(4) \
+		-P$(SLIDING_TB).TICK_W=$(5) -o $$@ $$^
+build/sliding-$(1).hex: sliding_quota_vectors.py sliding_quota_model.py | build
+	$(PYTHON) -B sliding_quota_vectors.py $$@ --sessions $(2) --log $(3) \
+		--cost $(4) --tick $(5) --seed $(6)
+.PHONY: sliding-$(1)
+sliding-$(1): build/sliding-$(1).vvp build/sliding-$(1).hex
+	$(VVP) $$< +tape=build/sliding-$(1).hex
+endef
+
+$(eval $(call sliding_case,main,5,3,12,40,16114))
+$(eval $(call sliding_case,tiny,1,2,5,8,1212))
+$(eval $(call sliding_case,depth,3,4,8,16,30848))
+
+build/sliding-gate.vvp: $(SLIDING_RTL) tb_sliding_quota_gate.sv | build
+	$(IVERILOG) -g2012 -s tb_sliding_quota_gate -o $@ $^
+
+test-sliding: sliding-main sliding-tiny sliding-depth build/sliding-gate.vvp
+	$(VVP) build/sliding-gate.vvp
+
+lint-sliding:
+	$(VERILATOR) --lint-only -Wall --top-module sliding_quota_gate $(SLIDING_RTL)
+
+synth-sliding: | build
+	$(YOSYS) -Q -q -m slang -l build/sliding-synth.log -p 'read_slang --top sliding_quota_gate $(SLIDING_RTL); synth -top sliding_quota_gate -noabc; check -assert; stat'
+
+formal-sliding: | build
+	cd formal && $(SBY) -f --prefix ../build/sliding-proof sliding_quota.sby
+
+waveform-sliding: build/sliding-main.vvp build/sliding-main.hex
+	$(VVP) $< +tape=build/sliding-main.hex +wave=build/sliding-window.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/sliding-window.vcd sliding-waveform.svg \
+		--start 35 --end 199 --title 'Rolling quota · A held limit result reports the exact retry tick' \
+		--signal '$(SLIDING_TB).clk=Clock' --signal '$(SLIDING_TB).active_epoch=Policy epoch' \
+		--signal '$(SLIDING_TB).s_valid=Offer valid' --signal '$(SLIDING_TB).s_ready=Offer ready' \
+		--signal '$(SLIDING_TB).m_valid=Receipt valid' --signal '$(SLIDING_TB).m_ready=Receipt ready' \
+		--signal '$(SLIDING_TB).m_blocked=Blocking scopes' --signal '$(SLIDING_TB).m_tick=Offer tick' \
+		--signal '$(SLIDING_TB).m_retry_tick=First retry tick'

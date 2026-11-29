@@ -1,3 +1,6 @@
 rate_refill.sv
 message_rate_limiter.sv
 message_rate_gate.sv
+quota_window_projection.sv
+sliding_quota_guard.sv
+sliding_quota_gate.sv

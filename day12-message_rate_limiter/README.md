@@ -8,6 +8,10 @@ The [hierarchical limiter](hierarchical_limiter.md) adds atomic port, group and 
 
 The [deferred scheduler](deferred_scheduler.md) queues messages per session and retries admission with bounded lifetimes. It gives ready tenants a chance to advance while another tenant waits for credit.
 
+The [exact rolling-window guard](sliding-quota.md) uses recorded
+admissions to enforce a shared and private cap. Limited offers receive
+the first feasible retry tick under the current policy.
+
 ## Work through one bucket
 
 Set capacity to four tokens and refill to one token per tick. Configuring the bucket starts it full.

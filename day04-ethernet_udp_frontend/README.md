@@ -15,6 +15,12 @@ The optional [scheduled transmit arbiter](gate-scheduler.md) adds
 periodic per-lane launch windows, guard intervals, and explicit
 overrun reporting for two native MAC clients.
 
+The [class-queued receive top](ingress-queues.md) adds per-class packet storage, independent application streams, packet and byte admission, and coherent class statistics after native UDP validation. The [checked isolation trace](ingress-classes-waveform.svg) shows a metered lane receiving its frame while the bulk lane stays full.
+
+The optional [IPv6 UDP MAC client](ipv6-udp-rx.md) validates full IPv6 pseudoheader checksums, VLAN stacks and a bounded Options chain before releasing packets. Its [ownership trace](ipv6-ownership-waveform.svg) shows two receive banks filling behind a held application report, and its [checksum trace](ipv6-validation-waveform.svg) shows a corrupt datagram retiring without payload.
+
+The [dual-stack ingress policy](dual-stack-ingress.md) routes validated IPv4 and IPv6 UDP into deterministic queue groups using destination/source prefixes, VLAN IDs, and port ranges. The [epoch trace](dual-policy-epoch-waveform.svg) shows a held IPv4 result keeping its old policy while the next IPv6 packet uses a newly committed image.
+
 ## IPv4 unicast neighbor resolution
 
 [`eth_arp_endpoint`](eth_arp_endpoint.sv) is a single-clock ARP MAC client alongside the IPv4/UDP frontend. It resolves a next-hop IPv4 address to a destination MAC that the application can put into the existing TX descriptor. Route incoming EtherType 0x0806 frames to the ARP MAC port and IPv4 frames to the UDP frontend. Share the physical transmit MAC through a packet-locked arbiter when both clients can send. The application supplies the next hop, which may be the destination on the local subnet or a gateway on that VLAN. [Ethernet Address Resolution Protocol](https://www.rfc-editor.org/rfc/rfc826.html)

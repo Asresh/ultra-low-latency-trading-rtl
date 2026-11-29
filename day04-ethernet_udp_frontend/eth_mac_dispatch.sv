@@ -3,7 +3,9 @@
 
 // Steer a common MAC RX stream to IPv4 or ARP without changing a beat.
 // A 75-bit beat is {bad, first, last, keep[7:0], data[63:0]}.
-module eth_mac_dispatch (
+module eth_mac_dispatch #(
+    parameter bit SECOND_IPV6=1'b0
+) (
     input  wire         clk,
     input  wire         rst,
     input  wire [63:0]  clock_tick,
@@ -20,7 +22,7 @@ module eth_mac_dispatch (
     output logic [31:0] malformed_prefixes
 );
     localparam logic [1:0] IPV4 = 0, ARP = 1, OTHER = 2, MALFORMED = 3;
-    localparam logic [15:0] ETH_IP = 16'h0800, ETH_ARP = 16'h0806;
+    localparam logic [15:0] ETH_IP = 16'h0800, ETH_ARP = 16'h0806, ETH_IPV6 = 16'h86dd;
     localparam logic [15:0] VLAN = 16'h8100, SERVICE = 16'h88a8;
     typedef enum logic [1:0] {COLLECT, REPLAY, STREAM, DISCARD} phase_t;
     phase_t phase;
@@ -49,7 +51,8 @@ module eth_mac_dispatch (
     );
         if (ethertype == ETH_IP)
             choose = IPV4;
-        else if (ethertype == ETH_ARP && allow_arp)
+        else if ((SECOND_IPV6 && ethertype == ETH_IPV6) ||
+                 (!SECOND_IPV6 && ethertype == ETH_ARP && allow_arp))
             choose = ARP;
         else if (vlan_type(ethertype))
             choose = MALFORMED;
@@ -63,7 +66,8 @@ module eth_mac_dispatch (
 
     // The three relevant EtherType locations are bytes 12, 16, and 20.
     // Report unsupported stacked ARP as OTHER, as the ARP MAC client only
-    // accepts untagged frames and one customer VLAN tag.
+    // accepts untagged frames and one customer VLAN tag. The optional
+    // IPv6 lane accepts both VLAN layers and reuses the lane-1 counter.
     always @* begin
         determined = 1'b1;
         decision = MALFORMED;

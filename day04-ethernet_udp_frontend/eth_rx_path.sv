@@ -3,7 +3,8 @@
 
 module eth_rx_path #(
     parameter integer MAX_FRAME = 1536,
-    parameter bit ALLOW_ZERO_UDP = 1'b1
+    parameter bit ALLOW_ZERO_UDP = 1'b1,
+    parameter bit BYPASS_RULE_TABLE = 1'b0
 ) (
     input  logic         clk,
     input  logic         rst,
@@ -72,16 +73,22 @@ module eth_rx_path #(
     assign resolved_reason = inspected_with_unused_fields[383:376] != `FE_OK ? inspected_with_unused_fields[383:376]
                            : !route_valid ? `FE_RULE_MISS : route_drop ? `FE_RULE_DROP : `FE_OK;
 
-    eth_rule_table table_rules (
-        .clk, .rst, .write_valid(rule_write_valid), .write_ready(rule_write_ready),
-        .write_index(rule_write_index), .write_rule(rule_write_data),
-        .commit_valid(rule_commit_valid), .commit_ready(rule_commit_ready),
-        .active_epoch(rule_epoch),
-        .source_ip(inspected_with_unused_fields[191:160]), .destination_ip(inspected_with_unused_fields[159:128]),
-        .source_port(inspected_with_unused_fields[127:112]), .destination_port(inspected_with_unused_fields[111:96]),
-        .outer_tci(inspected_with_unused_fields[63:48]), .vlan_depth(inspected_with_unused_fields[7:6]),
-        .match_valid(route_valid), .match_drop(route_drop), .match_queue(route_queue)
-    );
+    if (BYPASS_RULE_TABLE) begin : downstream_policy
+        wire unused_program = ^{rule_write_valid,rule_write_index,rule_write_data,rule_commit_valid};
+        assign {rule_write_ready,rule_commit_ready,rule_epoch,route_drop,route_queue} = '0;
+        assign route_valid = 1'b1;
+    end else begin : native_rules
+        eth_rule_table table_rules (
+            .clk, .rst, .write_valid(rule_write_valid), .write_ready(rule_write_ready),
+            .write_index(rule_write_index), .write_rule(rule_write_data),
+            .commit_valid(rule_commit_valid), .commit_ready(rule_commit_ready),
+            .active_epoch(rule_epoch),
+            .source_ip(inspected_with_unused_fields[191:160]), .destination_ip(inspected_with_unused_fields[159:128]),
+            .source_port(inspected_with_unused_fields[127:112]), .destination_port(inspected_with_unused_fields[111:96]),
+            .outer_tci(inspected_with_unused_fields[63:48]), .vlan_depth(inspected_with_unused_fields[7:6]),
+            .match_valid(route_valid), .match_drop(route_drop), .match_queue(route_queue)
+        );
+    end
 
     for (genvar index = 0; index < 2; index = index+1) begin : g_bank
         eth_rx_bank #(.MAX_FRAME(MAX_FRAME), .ALLOW_ZERO_UDP(ALLOW_ZERO_UDP)) receiver (

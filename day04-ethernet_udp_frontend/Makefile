@@ -220,3 +220,178 @@ waveform-gate: $(BUILD)/gate-main.vvp $(BUILD)/gate-main.hex
 		--signal '$(GATE_TB).s_valid=Input offers' --signal '$(GATE_TB).m_valid=MAC valid' \
 		--signal '$(GATE_TB).m_ready=MAC ready' --signal '$(GATE_TB).m_lane=MAC owner' \
 		--signal '$(GATE_TB).overrun=Late finish lane'
+
+INGRESS_RTL := $(shell cat rtl_ingress.f)
+INGRESS_BUILD := $(BUILD)/ingress
+INGRESS_TB := tb_eth_queued_routed
+.PHONY: test-ingress lint-ingress synth-ingress formal-ingress waveform-ingress
+test: test-ingress
+lint: lint-ingress
+synth: synth-ingress
+waveform: waveform-ingress
+
+$(INGRESS_BUILD)/native.vvp: $(INGRESS_TB).sv $(RTL) $(INGRESS_RTL) $(HEADERS) rtl.f rtl_ingress.f
+	mkdir -p $(INGRESS_BUILD)
+	$(IVERILOG) $(FLAGS) -s $(INGRESS_TB) -o $@ -f rtl.f -f rtl_ingress.f $<
+
+test-ingress: $(INGRESS_BUILD)/native.vvp
+	$(PYTHON) -B queued_routed_fixture.py generate $(INGRESS_BUILD)/native
+	$(VVP) $< +vectors=$(INGRESS_BUILD)/native
+	$(PYTHON) -B queued_routed_fixture.py check $(INGRESS_BUILD)/native
+	$(PYTHON) -B verify_ingress_cycles.py --build $(INGRESS_BUILD)/cycles --iverilog "$(IVERILOG)" --vvp "$(VVP)"
+
+lint-ingress:
+	$(VERILATOR) --lint-only --Wall -I. --top-module eth_queued_routed_frontend -f rtl.f -f rtl_ingress.f
+	$(VERILATOR) --lint-only --Wall -I. --top-module eth_ingress_queues -GCLASSES=1 -GDEPTH=1 -GMAX_PAYLOAD=9 -GTOKEN_W=5 -GCOUNTER_W=5 -f rtl_ingress.f
+
+synth-ingress:
+	mkdir -p $(INGRESS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(INGRESS_BUILD)/queued-synth.log -p 'read_slang -I. --top eth_queued_routed_frontend -G CLASSES=3 -G CLASS_DEPTH=2 -G MAX_FRAME=256 -G MAX_PAYLOAD=96 -G ROUTE_ROWS=3 $(RTL) $(INGRESS_RTL); synth -top eth_queued_routed_frontend -noabc; check -assert; stat'
+
+formal-ingress:
+	mkdir -p $(INGRESS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(INGRESS_BUILD)/formal.log -p 'read_slang -I. --formal -D FORMAL_INGRESS_QUEUES --top eth_ingress_queues -G CLASSES=2 -G DEPTH=1 -G MAX_PAYLOAD=9 -G TOKEN_W=5 -G COUNTER_W=6 eth_ingress_class_fifo.sv eth_ingress_queues.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+
+waveform-ingress: $(INGRESS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B queued_routed_fixture.py generate $(INGRESS_BUILD)/wave
+	$(VVP) $< +vectors=$(INGRESS_BUILD)/wave +waves=$(INGRESS_BUILD)/wave/receive.vcd
+	$(PYTHON) -B queued_routed_fixture.py check $(INGRESS_BUILD)/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(INGRESS_BUILD)/wave/receive.vcd ingress-classes-waveform.svg \
+		--start 550 --end 1900 --title 'Day 04 · Bulk overflow leaves a peer UDP class available' \
+		--signal '$(INGRESS_TB).admission_event=Whole-frame disposition' \
+		--signal '$(INGRESS_TB).observed_id=Completed IPv4 ID' \
+		--signal '$(INGRESS_TB).admission_result=Admission result' \
+		--signal '$(INGRESS_TB).bulk_occupancy=Bulk occupancy' \
+		--signal '$(INGRESS_TB).rx_info_ready=Class metadata ready' \
+		--signal '$(INGRESS_TB).rx_info_valid=Class metadata valid' \
+		--signal '$(INGRESS_TB).rx_payload_valid=Class payload valid'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(INGRESS_BUILD)/wave/receive.vcd ingress-meter-waveform.svg \
+		--start 1740 --end 3250 --title 'Day 04 · Packet and byte credits meter validated UDP frames' \
+		--signal '$(INGRESS_TB).admission_event=Whole-frame disposition' \
+		--signal '$(INGRESS_TB).observed_id=Completed IPv4 ID' \
+		--signal '$(INGRESS_TB).admission_result=Admission result' \
+		--signal '$(INGRESS_TB).packet_credits=Packet credits' \
+		--signal '$(INGRESS_TB).byte_credits=Byte credits' \
+		--signal '$(INGRESS_TB).meter_tick=Refill tick' \
+		--signal '$(INGRESS_TB).rx_payload_valid=Class payload valid'
+
+IPV6_BUILD := $(BUILD)/ipv6
+IPV6_TOP := eth_ipv6_udp_rx
+IPV6_TB := tb_$(IPV6_TOP)
+IPV6_RTL := $(shell cat rtl_ipv6.f)
+IPV6_HEADERS := frontend_codes.svh frontend_words.svh ipv6_rx_codes.svh
+.PHONY: test-ipv6 lint-ipv6 synth-ipv6 formal-ipv6 waveform-ipv6
+test: test-ipv6
+lint: lint-ipv6
+synth: synth-ipv6
+
+$(IPV6_BUILD)/tb.vvp: $(IPV6_TB).sv $(IPV6_RTL) $(IPV6_HEADERS) rtl_ipv6.f
+	mkdir -p $(IPV6_BUILD)
+	$(IVERILOG) $(FLAGS) -s $(IPV6_TB) -o $@ -f rtl_ipv6.f $<
+
+$(IPV6_BUILD)/vectors.txt: ipv6_rx_vectors.py
+	mkdir -p $(IPV6_BUILD)
+	$(PYTHON) -B $< $@
+
+test-ipv6: $(IPV6_BUILD)/tb.vvp $(IPV6_BUILD)/vectors.txt
+	$(VVP) $(IPV6_BUILD)/tb.vvp +vectors=$(IPV6_BUILD)/vectors.txt
+
+lint-ipv6:
+	$(VERILATOR) --lint-only --Wall -I. --top-module $(IPV6_TOP) -f rtl_ipv6.f
+	$(VERILATOR) --lint-only --Wall -I. --top-module $(IPV6_TOP) -GMAX_FRAME=64 -GMAX_EXT_BYTES=0 -f rtl_ipv6.f
+
+synth-ipv6:
+	mkdir -p $(IPV6_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(IPV6_BUILD)/synth.log -p 'read_slang -I. --top $(IPV6_TOP) $(IPV6_RTL); synth -top $(IPV6_TOP) -noabc; check -assert; stat'
+
+formal-ipv6:
+	mkdir -p $(IPV6_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(IPV6_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_IPV6_RX -I. --top $(IPV6_TOP) -G MAX_FRAME=64 -G MAX_EXT_BYTES=16 $(IPV6_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 24 -set-assumes -prove-asserts -verify'
+	$(YOSYS) -Q -q -T -m slang -l $(IPV6_BUILD)/formal-parser.log -p 'read_slang --formal -D FORMAL_IPV6_RX -I. --top eth_ipv6_rx_bank -G MAX_FRAME=80 -G MAX_EXT_BYTES=16 frontend_pair_ram.sv eth_ipv6_rx_bank.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 30 -set-assumes -prove-asserts -verify'
+
+waveform-ipv6: $(IPV6_BUILD)/tb.vvp $(IPV6_BUILD)/vectors.txt ../scripts/render_vcd_waveform.py
+	$(VVP) $(IPV6_BUILD)/tb.vvp +vectors=$(IPV6_BUILD)/vectors.txt +waves=$(IPV6_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(IPV6_BUILD)/native.vcd ipv6-ownership-waveform.svg \
+		--start 100 --end 1080 --title 'Day 04 · Two owned IPv6 frames wait for ordered retirement' \
+		--signal '$(IPV6_TB).mac_last=MAC last beat' \
+		--signal '$(IPV6_TB).mac_ready=MAC ready' \
+		--signal '$(IPV6_TB).info_valid=Report valid' \
+		--signal '$(IPV6_TB).info_ready=Report ready' \
+		--signal '$(IPV6_TB).vlan_depth=VLAN depth' \
+		--signal '$(IPV6_TB).extensions=Option header bytes' \
+		--signal '$(IPV6_TB).payload_valid=Application valid' \
+		--signal '$(IPV6_TB).payload_ready=Application ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(IPV6_BUILD)/native.vcd ipv6-validation-waveform.svg \
+		--start 1065 --end 1810 --title 'Day 04 · A bad UDP checksum never releases application bytes' \
+		--signal '$(IPV6_TB).mac_last=MAC last beat' \
+		--signal '$(IPV6_TB).extensions=Option header bytes' \
+		--signal '$(IPV6_TB).reason=Report disposition' \
+		--signal '$(IPV6_TB).info_valid=Report valid' \
+		--signal '$(IPV6_TB).reported=Accepted reports' \
+		--signal '$(IPV6_TB).payload_valid=Application valid' \
+		--signal '$(IPV6_TB).payload_last=Application last'
+
+DUAL_BUILD := $(BUILD)/dual
+DUAL_TOP := eth_dual_udp_ingress
+DUAL_RTL := $(shell cat rtl_dual.f)
+DUAL_NATIVE := tb_$(DUAL_TOP)
+DUAL_RULE_CASES := dual-rules-5 dual-rules-8
+.PHONY: test-dual lint-dual synth-dual formal-dual waveform-dual $(DUAL_RULE_CASES)
+test: test-dual
+lint: lint-dual
+synth: synth-dual
+
+$(DUAL_BUILD)/native.vvp: $(DUAL_NATIVE).sv $(DUAL_RTL) $(IPV6_HEADERS) rtl_dual.f
+	mkdir -p $(DUAL_BUILD)
+	$(IVERILOG) $(FLAGS) -s $(DUAL_NATIVE) -o $@ -f rtl_dual.f $<
+
+$(DUAL_BUILD)/macs.txt: dual_udp_vectors.py dual_flow_policy.py net_wire.py ipv6_rx_vectors.py
+	mkdir -p $(DUAL_BUILD)
+	$(PYTHON) -B $< $@
+
+$(DUAL_BUILD)/rules-%.vvp: tb_eth_ip_flow_rules.sv eth_ip_flow_rules.sv
+	mkdir -p $(DUAL_BUILD)
+	$(IVERILOG) $(FLAGS) -s tb_eth_ip_flow_rules -Ptb_eth_ip_flow_rules.ROWS=$* \
+		-Ptb_eth_ip_flow_rules.QUEUES=$(if $(filter 5,$*),7,8) -o $@ $^
+
+$(DUAL_RULE_CASES): dual-rules-%: $(DUAL_BUILD)/rules-%.vvp
+	$(PYTHON) -B dual_policy_cycles.py $(DUAL_BUILD)/rules-$*.txt --rows $* \
+		--queues $(if $(filter 5,$*),7,8) --seed $$((4177+$*))
+	$(VVP) $< +vectors=$(DUAL_BUILD)/rules-$*.txt
+
+test-dual: $(DUAL_RULE_CASES) $(DUAL_BUILD)/native.vvp $(DUAL_BUILD)/macs.txt
+	$(VVP) $(DUAL_BUILD)/native.vvp +vectors=$(DUAL_BUILD)/macs.txt
+
+lint-dual:
+	$(VERILATOR) --lint-only --Wall -I. --top-module $(DUAL_TOP) -f rtl_dual.f
+	$(VERILATOR) --lint-only --Wall --top-module eth_ip_flow_rules -GROWS=1 -GQUEUES=16 -GEPOCH_W=1 eth_ip_flow_rules.sv
+
+synth-dual:
+	mkdir -p $(DUAL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(DUAL_BUILD)/synth.log -p 'read_slang -I. --top $(DUAL_TOP) $(DUAL_RTL); synth -top $(DUAL_TOP) -noabc; check -assert; stat'
+
+formal-dual:
+	mkdir -p $(DUAL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(DUAL_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_DUAL_FLOW --top eth_ip_flow_rules -G ROWS=2 -G QUEUES=4 -G EPOCH_W=2 eth_ip_flow_rules.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+
+waveform-dual: $(DUAL_BUILD)/native.vvp $(DUAL_BUILD)/macs.txt ../scripts/render_vcd_waveform.py
+	$(VVP) $(DUAL_BUILD)/native.vvp +vectors=$(DUAL_BUILD)/macs.txt +wave=$(DUAL_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(DUAL_BUILD)/native.vcd dual-policy-epoch-waveform.svg \
+		--start 540 --end 1490 --title 'Day 04 · A held IPv4 report keeps its policy while IPv6 selects the next epoch' \
+		--signal '$(DUAL_NATIVE).commit_valid=Policy commit valid' \
+		--signal '$(DUAL_NATIVE).active_epoch=Active policy epoch' \
+		--signal '$(DUAL_NATIVE).info_epoch=Held report epoch' \
+		--signal '$(DUAL_NATIVE).info_ipv6=Selected report family' \
+		--signal '$(DUAL_NATIVE).info_queue=Selected queue' \
+		--signal '$(DUAL_NATIVE).info_valid=Report valid' \
+		--signal '$(DUAL_NATIVE).info_ready=Report ready' \
+		--signal '$(DUAL_NATIVE).payload_valid=Application payload valid'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(DUAL_BUILD)/native.vcd dual-policy-drop-waveform.svg \
+		--start 2380 --end 2980 --title 'Day 04 · A source-specific deny discards payload while the neighboring VLAN is admitted' \
+		--signal '$(DUAL_NATIVE).info_reason=Ingress disposition' \
+		--signal '$(DUAL_NATIVE).info_rule=Selected policy row' \
+		--signal '$(DUAL_NATIVE).info_queue=Selected queue' \
+		--signal '$(DUAL_NATIVE).info_valid=Report valid' \
+		--signal '$(DUAL_NATIVE).info_ready=Report ready' \
+		--signal '$(DUAL_NATIVE).denied_payload_drained=Denied payload consumed internally' \
+		--signal '$(DUAL_NATIVE).payload_valid=Application payload valid'

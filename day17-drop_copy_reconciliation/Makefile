@@ -326,3 +326,74 @@ waveform-evidence: build/evidence-native.vvp
 		--signal '$(EVIDENCE_NATIVE).m_namespace=Native namespace' \
 		--signal '$(EVIDENCE_NATIVE).settlement_valid=Settlement receipt valid' \
 		--signal '$(EVIDENCE_NATIVE).settlement_position=Settlement position'
+
+CLOSE_RTL := drop_copy_close_statement.sv
+CLOSE_TB := tb_drop_copy_close_statement
+CLOSE_NATIVE := tb_native_drop_copy_close
+CLOSE_PROFILES := close-main close-solo close-wide
+.PHONY: test-close lint-close synth-close formal-close waveform-close $(CLOSE_PROFILES)
+test: test-close
+lint: lint-close
+synth: synth-close
+formal: formal-close
+waveform: waveform-close
+
+define close_case
+build/close-$(1).vvp: $(CLOSE_RTL) $(CLOSE_TB).sv | build
+	$(IVERILOG) -g2012 -I. -s $(CLOSE_TB) -P$(CLOSE_TB).NAMESPACES=$(2) \
+		-P$(CLOSE_TB).SLOTS=$(3) -o $$@ $$^
+
+build/close-$(1).hex: close_statement_vectors.py | build
+	$(PYTHON) -B close_statement_vectors.py $$@ --namespaces $(2) --slots $(3) --seed $(4)
+
+close-$(1): build/close-$(1).vvp build/close-$(1).hex
+	$(VVP) $$< +tape=build/close-$(1).hex
+endef
+
+$(eval $(call close_case,main,3,12,172409))
+$(eval $(call close_case,solo,1,1,17419))
+$(eval $(call close_case,wide,5,17,17353))
+
+build/close-native.vvp: $(RTL) $(CLOSE_NATIVE).sv rtl.f $(HEADERS) | build
+	$(IVERILOG) -g2012 -I. -s $(CLOSE_NATIVE) -o $@ -f rtl.f $(CLOSE_NATIVE).sv
+
+test-close: $(CLOSE_PROFILES) build/close-native.vvp
+	$(VVP) build/close-native.vvp
+
+lint-close:
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_close_ledger -f rtl.f
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_close_ledger \
+		-GNAMESPACES=1 -GSLOTS=1 -GREV_W=1 -GID_W=1 -f rtl.f
+
+synth-close: | build
+	$(YOSYS) -Q -q -T -m slang -l build/close-synth.log -p 'read_slang -I. --top drop_copy_close_ledger $(RTL); synth -top drop_copy_close_ledger -noabc; check -assert; stat'
+
+formal-close: | build
+	$(SBY) -f --prefix build/close-statement-proof close_statement.sby
+
+waveform-close: build/close-native.vvp ../scripts/render_vcd_waveform.py
+	$(VVP) $< +wave=build/close-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/close-native.vcd close-statement-waveform.svg \
+		--start 205 --end 375 --title 'Venue close statement · Independent positions and cash expose the discrepant namespace' \
+		--signal '$(CLOSE_NATIVE).row_valid=Statement row valid' \
+		--signal '$(CLOSE_NATIVE).row_namespace=Statement namespace' \
+		--signal '$(CLOSE_NATIVE).detail_valid=Comparison valid' \
+		--signal '$(CLOSE_NATIVE).detail_ready=Comparison ready' \
+		--signal '$(CLOSE_NATIVE).detail_namespace=Compared namespace' \
+		--signal '$(CLOSE_NATIVE).detail_position_delta=Signed position difference' \
+		--signal '$(CLOSE_NATIVE).detail_cash_delta=Signed cash difference' \
+		--signal '$(CLOSE_NATIVE).detail_diff=Field difference bitmap' \
+		--signal '$(CLOSE_NATIVE).done_valid=Receipt valid' \
+		--signal '$(CLOSE_NATIVE).done_status=Receipt status'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/close-native.vcd close-revision-waveform.svg \
+		--start 475 --end 785 --title 'Venue close statement · A native bust invalidates close authorization while the receipt is held' \
+		--signal '$(CLOSE_NATIVE).booked_valid=Native settlement valid' \
+		--signal '$(CLOSE_NATIVE).booked_outcome=Native settlement outcome' \
+		--signal '$(CLOSE_NATIVE).ledger_revision=Live revision' \
+		--signal '$(CLOSE_NATIVE).ledger_quiescent=Ledger quiescent' \
+		--signal '$(CLOSE_NATIVE).done_id=Statement identifier' \
+		--signal '$(CLOSE_NATIVE).done_revision=Receipt revision' \
+		--signal '$(CLOSE_NATIVE).done_status=Receipt status' \
+		--signal '$(CLOSE_NATIVE).done_valid=Receipt valid' \
+		--signal '$(CLOSE_NATIVE).done_ready=Receipt ready' \
+		--signal '$(CLOSE_NATIVE).close_authorized=Close authorized at transfer'

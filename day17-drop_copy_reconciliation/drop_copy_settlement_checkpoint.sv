@@ -125,6 +125,7 @@ module drop_copy_settlement_checkpoint #(
 
     for (genvar bank=0;bank<2;bank=bank+1) begin : g_bank
         wire selected=active==1'(bank);
+        wire [NAMESPACES*COUNT_W-1:0] unused_deferred_bust_count;
         drop_copy_settlement_core #(.NAMESPACES(NAMESPACES),.SLOTS(SLOTS)) ledger (
             .clk,.rst(rst || (clear_scratch && !selected)),
             .s_valid(s_valid && selected && !fence),.s_ready(bank_ready[bank]),
@@ -139,6 +140,7 @@ module drop_copy_settlement_checkpoint #(
             .m_cash(results[bank][COUNT_W+:CASH_W]),
             .m_open(results[bank][0+:COUNT_W]),
             .position(bank_position[bank]),.cash(bank_cash[bank]),.open_count(bank_open[bank]),
+            .deferred_bust_count(unused_deferred_bust_count),
             .active_epochs(bank_epochs[bank]),.occupied_count(bank_occupied[bank]),
             .checkpoint_index(index),.checkpoint_epoch(epoch_word),
             .checkpoint_load(!selected && stage_transfer),.checkpoint_input(load_word),

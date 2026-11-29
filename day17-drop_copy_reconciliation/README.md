@@ -138,6 +138,11 @@ source ordinals and exact reconnect overlap before native pairing. A
 changed replay quarantines its own stream while other namespaces
 continue reconciling.
 
+The [venue close statement](close-statement.md) compares independent closing
+balances with an exact native ledger revision. It identifies the affected
+namespaces and withholds archival authorization when late evidence changes
+the ledger while the receipt is held.
+
 ## From the RTL simulation
 
 ![SystemVerilog drop-copy reconciliation showing a held staging report, successful pairing, and a quantity and price conflict](waveform.svg)

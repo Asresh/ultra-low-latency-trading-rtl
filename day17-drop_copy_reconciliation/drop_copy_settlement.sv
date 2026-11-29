@@ -41,11 +41,12 @@ module drop_copy_settlement #(
     output wire [COUNT_W-1:0] occupied_count
 );
     wire [146:0] unused_checkpoint;
+    wire [NAMESPACES*COUNT_W-1:0] unused_deferred_bust_count;
     wire unused_checkpoint_ok;
     drop_copy_settlement_core #(.NAMESPACES(NAMESPACES),.SLOTS(SLOTS)) core (
         .checkpoint_index(COUNT_W'(0)),.checkpoint_epoch(1'b0),.checkpoint_load(1'b0),
         .checkpoint_input(147'd0),.checkpoint_output(unused_checkpoint),
-        .checkpoint_ok(unused_checkpoint_ok),.*
+        .checkpoint_ok(unused_checkpoint_ok),.deferred_bust_count(unused_deferred_bust_count),.*
     );
 endmodule
 

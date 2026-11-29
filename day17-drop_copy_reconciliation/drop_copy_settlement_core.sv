@@ -37,6 +37,7 @@ module drop_copy_settlement_core #(
     output wire [NAMESPACES*POS_W-1:0] position,
     output wire [NAMESPACES*CASH_W-1:0] cash,
     output wire [NAMESPACES*COUNT_W-1:0] open_count,
+    output wire [NAMESPACES*COUNT_W-1:0] deferred_bust_count,
     output wire [NAMESPACES*16-1:0] active_epochs,
     output wire [COUNT_W-1:0] occupied_count,
     input wire [COUNT_W-1:0] checkpoint_index,
@@ -181,9 +182,16 @@ module drop_copy_settlement_core #(
         outstanding[target]+COUNT_W'(result==FILL)-COUNT_W'(result==BUST);
 
     for (genvar ns=0;ns<NAMESPACES;ns=ns+1) begin : g_reads
+        logic [COUNT_W-1:0] deferred;
+        always @* begin
+            deferred='0;
+            for (integer slot=ns;slot<SLOTS;slot=slot+NAMESPACES)
+                deferred=deferred+COUNT_W'(lifecycle[slot]==BUST_FIRST);
+        end
         assign position[ns*POS_W+:POS_W]=positions[ns];
         assign cash[ns*CASH_W+:CASH_W]=balances[ns];
         assign open_count[ns*COUNT_W+:COUNT_W]=outstanding[ns];
+        assign deferred_bust_count[ns*COUNT_W+:COUNT_W]=deferred;
         assign active_epochs[ns*16+:16]=epochs[ns];
     end
 

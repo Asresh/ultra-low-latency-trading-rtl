@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="598" viewBox="0 0 1160 598" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Venue close statement · A native bust invalidates close authorization while the receipt is held</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Venue close statement · A native bust invalidates close authorization while the receipt is held</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Native settlement valid</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Native settlement outco…</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Live revision</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Ledger quiescent</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Statement identifier</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Receipt revision</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Receipt status</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Receipt valid</text>
+<rect x="22" y="424" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="449.00" class="" text-anchor="start">Receipt ready</text>
+<text x="32.00" y="492.00" class="" text-anchor="start">Close authorized at tra…</text>
+<path class="ruler" d="M218.00 80V512"/>
+<text x="218.00" y="536.00" class="axis" text-anchor="middle">475</text>
+<path class="ruler" d="M291.31 80V512"/>
+<text x="291.31" y="536.00" class="axis" text-anchor="middle">500</text>
+<path class="ruler" d="M437.92 80V512"/>
+<text x="437.92" y="536.00" class="axis" text-anchor="middle">550</text>
+<path class="ruler" d="M584.53 80V512"/>
+<text x="584.53" y="536.00" class="axis" text-anchor="middle">600</text>
+<path class="ruler" d="M731.15 80V512"/>
+<text x="731.15" y="536.00" class="axis" text-anchor="middle">650</text>
+<path class="ruler" d="M877.76 80V512"/>
+<text x="877.76" y="536.00" class="axis" text-anchor="middle">700</text>
+<path class="ruler" d="M1024.37 80V512"/>
+<text x="1024.37" y="536.00" class="axis" text-anchor="middle">750</text>
+<path class="ruler" d="M1127.00 80V512"/>
+<text x="1127.00" y="536.00" class="axis" text-anchor="middle">785</text>
+<path class="trace" d="M218.00 111.00H452.58"/>
+<path class="edge" d="M452.58 111.00V89.00"/>
+<path class="trace" d="M452.58 89.00H481.90"/>
+<path class="edge" d="M481.90 89.00V111.00"/>
+<path class="trace" d="M481.90 111.00H1127.00"/>
+<path class="bus" d="M218.00 143.00L223.00 131.00H447.58L452.58 143.00L447.58 155.00H223.00Z"/>
+<text x="335.29" y="147.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M452.58 143.00L457.58 131.00H1122.00L1127.00 143.00L1122.00 155.00H457.58Z"/>
+<text x="789.79" y="147.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M218.00 186.00L223.00 174.00H447.58L452.58 186.00L447.58 198.00H223.00Z"/>
+<text x="335.29" y="190.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M452.58 186.00L457.58 174.00H1122.00L1127.00 186.00L1122.00 198.00H457.58Z"/>
+<text x="789.79" y="190.00" class="value" text-anchor="middle">0x4</text>
+<path class="trace" d="M218.00 218.00H320.63"/>
+<path class="edge" d="M320.63 218.00V240.00"/>
+<path class="trace" d="M320.63 240.00H481.90"/>
+<path class="edge" d="M481.90 240.00V218.00"/>
+<path class="trace" d="M481.90 218.00H1127.00"/>
+<path class="bus" d="M218.00 272.00L223.00 260.00H652.84L657.84 272.00L652.84 284.00H223.00Z"/>
+<text x="437.92" y="276.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M657.84 272.00L662.84 260.00H1122.00L1127.00 272.00L1122.00 284.00H662.84Z"/>
+<text x="892.42" y="276.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M218.00 315.00L223.00 303.00H652.84L657.84 315.00L652.84 327.00H223.00Z"/>
+<text x="437.92" y="319.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M657.84 315.00L662.84 303.00H1122.00L1127.00 315.00L1122.00 327.00H662.84Z"/>
+<text x="892.42" y="319.00" class="value" text-anchor="middle">0x4</text>
+<path class="bus" d="M218.00 358.00L223.00 346.00H271.65L276.65 358.00L271.65 370.00H223.00Z"/>
+<text x="247.32" y="362.00" class="value" text-anchor="middle">0x9</text>
+<path class="bus" d="M276.65 358.00L281.65 346.00H1122.00L1127.00 358.00L1122.00 370.00H281.65Z"/>
+<text x="701.82" y="362.00" class="value" text-anchor="middle">0x0</text>
+<path class="trace" d="M218.00 412.00H276.65"/>
+<path class="edge" d="M276.65 412.00V390.00"/>
+<path class="trace" d="M276.65 390.00H599.19"/>
+<path class="edge" d="M599.19 390.00V412.00"/>
+<path class="trace" d="M599.19 412.00H980.39"/>
+<path class="edge" d="M980.39 412.00V390.00"/>
+<path class="trace" d="M980.39 390.00H1097.68"/>
+<path class="edge" d="M1097.68 390.00V412.00"/>
+<path class="trace" d="M1097.68 412.00H1127.00"/>
+<path class="trace" d="M218.00 455.00H584.53"/>
+<path class="edge" d="M584.53 455.00V433.00"/>
+<path class="trace" d="M584.53 433.00H613.85"/>
+<path class="edge" d="M613.85 433.00V455.00"/>
+<path class="trace" d="M613.85 455.00H1083.02"/>
+<path class="edge" d="M1083.02 455.00V433.00"/>
+<path class="trace" d="M1083.02 433.00H1112.34"/>
+<path class="edge" d="M1112.34 433.00V455.00"/>
+<path class="trace" d="M1112.34 455.00H1127.00"/>
+<path class="trace" d="M218.00 498.00H1083.02"/>
+<path class="edge" d="M1083.02 498.00V476.00"/>
+<path class="trace" d="M1083.02 476.00H1097.68"/>
+<path class="edge" d="M1097.68 476.00V498.00"/>
+<path class="trace" d="M1097.68 498.00H1127.00"/>
+<text x="1127.00" y="562.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

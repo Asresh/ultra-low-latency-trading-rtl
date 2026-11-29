@@ -7,3 +7,5 @@ drop_copy_settlement_core.sv
 drop_copy_settlement_checkpoint.sv
 drop_copy_evidence_gate.sv
 drop_copy_ordered_partitions.sv
+drop_copy_close_statement.sv
+drop_copy_close_ledger.sv

@@ -8,7 +8,9 @@ Use the optional [integrity-checking gearbox](docs/integrity.md) for captured
 or transported frames with a trusted byte count and CRC descriptor. An
 [asynchronous companion](docs/async.md) moves packets and diagnostics
 between independent clocks and acknowledges an ordered drain barrier
-after older output frames retire. The [packet splice path](docs/splice.md)
+after older output frames retire. The [packet-owned CDC bridge](docs/epoch-packet-cdc.md)
+crosses immutable frame slots and uses an acknowledged generation to
+recover from either side's independent flush. The [packet splice path](docs/splice.md)
 normalizes unaligned first beats and strips, prefixes, patches or
 seals a packet as it changes width.
 The [in-band FCS companion](docs/fcs.md) checks and strips IEEE CRC-32

@@ -470,3 +470,77 @@ patch-waveform: $(BUILD)/patch-main.vvp $(BUILD)/patch-wave/commands.txt
 		--signal '$(PATCH_TB).m_ready=Output ready' \
 		--signal '$(PATCH_TB).m_tag=Output tag' \
 		--signal '$(PATCH_TB).m_data=Edited output slice'
+
+EPOCH_BUILD := $(BUILD)/epoch
+EPOCH_TOP := epoch_packet_gearbox
+EPOCH_TB := tb_$(EPOCH_TOP)
+EPOCH_RTL := $(shell cat rtl_epoch.f)
+EPOCH_CASES := epoch-main epoch-reverse epoch-narrow
+.PHONY: epoch-test epoch-lint epoch-synth epoch-formal epoch-waveform $(EPOCH_CASES)
+test: epoch-test
+lint: epoch-lint
+synth: epoch-synth
+formal: epoch-formal
+waveform: epoch-waveform
+
+define epoch_case
+$(EPOCH_BUILD)/$(1).vvp: $(EPOCH_TB).sv $(EPOCH_RTL) rtl_epoch.f
+	mkdir -p $(EPOCH_BUILD)
+	$(IVERILOG) -g2012 -s $(EPOCH_TB) -P$(EPOCH_TB).IN_BYTES=$(2) -P$(EPOCH_TB).OUT_BYTES=$(3) \
+		-P$(EPOCH_TB).MAX_FRAME=$(4) -P$(EPOCH_TB).SLOT_W=$(5) \
+		-P$(EPOCH_TB).SOURCE_HALF=$(6) -P$(EPOCH_TB).DEST_HALF=$(7) -o $$@ -f rtl_epoch.f $$<
+
+$(EPOCH_BUILD)/$(1).txt: epoch_packet_vectors.py
+	mkdir -p $(EPOCH_BUILD)
+	$(PYTHON) -B epoch_packet_vectors.py $$@ --input $(2) --width $(3) --capacity $(4) --seed $(8)
+
+epoch-$(1): $(EPOCH_BUILD)/$(1).vvp $(EPOCH_BUILD)/$(1).txt
+	$(VVP) $$< +vectors=$(EPOCH_BUILD)/$(1).txt
+endef
+$(eval $(call epoch_case,main,3,5,47,1,3,7,10927))
+$(eval $(call epoch_case,reverse,7,3,29,2,8,3,10501))
+$(eval $(call epoch_case,narrow,1,2,11,1,4,11,11002))
+
+epoch-test: $(EPOCH_CASES)
+
+epoch-lint:
+	$(VERILATOR) --lint-only -Wall -Wno-SYNCASYNCNET --top-module $(EPOCH_TOP) -f rtl_epoch.f
+	$(VERILATOR) --lint-only -Wall -Wno-SYNCASYNCNET --top-module $(EPOCH_TOP) -GIN_BYTES=1 \
+		-GOUT_BYTES=2 -GMAX_FRAME=1 -GSLOT_W=1 -GEPOCH_W=1 -f rtl_epoch.f
+
+epoch-synth:
+	mkdir -p $(EPOCH_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(EPOCH_BUILD)/synth.log -p 'read_slang --top $(EPOCH_TOP) $(EPOCH_RTL); synth -top $(EPOCH_TOP) -noabc; check -assert; stat'
+
+epoch-formal:
+	mkdir -p $(EPOCH_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(EPOCH_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_FRAME_CREDITS --top frame_credit_ledger frame_credit_ledger.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 18 -set-assumes -prove-asserts -verify'
+
+epoch-waveform: $(EPOCH_BUILD)/main.vvp $(EPOCH_BUILD)/main.txt ../scripts/render_vcd_waveform.py
+	$(VVP) $< +vectors=$(EPOCH_BUILD)/main.txt +wave=$(EPOCH_BUILD)/cdc.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(EPOCH_BUILD)/cdc.vcd docs/epoch-credit.svg \
+		--start 2160 --end 2470 --title 'Day 10 · Slot credit returns only after the destination final transfer' \
+		--signal '$(EPOCH_TB).m_valid=Destination word valid' \
+		--signal '$(EPOCH_TB).m_ready=Destination ready' \
+		--signal '$(EPOCH_TB).m_last=Destination last' \
+		--signal '$(EPOCH_TB).credit_due=Final transfer awaiting credit' \
+		--signal '$(EPOCH_TB).source_free_slots=Free packet slots in source domain' \
+		--signal '$(EPOCH_TB).published_frames=Source committed descriptors'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(EPOCH_BUILD)/cdc.vcd docs/epoch-fence.svg \
+		--start 9360 --end 9970 --title 'Day 10 · Destination-only flush invalidates old packets and fences the next epoch' \
+		--signal '$(EPOCH_TB).dest_flush=Destination flush request' \
+		--signal '$(EPOCH_TB).source_up=Source admission enabled' \
+		--signal '$(EPOCH_TB).dest_epoch_valid=Destination epoch notice valid' \
+		--signal '$(EPOCH_TB).dest_epoch_ready=Destination epoch notice ready' \
+		--signal '$(EPOCH_TB).dest_epoch=Destination epoch' \
+		--signal '$(EPOCH_TB).m_valid=Destination packet valid' \
+		--signal '$(EPOCH_TB).m_epoch=Packet epoch'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(EPOCH_BUILD)/cdc.vcd docs/epoch-stopped-peer.svg \
+		--start 10635 --end 11020 --title 'Day 10 · Source reset waits for a stopped destination clock' \
+		--signal '$(EPOCH_TB).source_flush=Source flush request' \
+		--signal '$(EPOCH_TB).dest_running=Destination clock enabled' \
+		--signal '$(EPOCH_TB).dest_clk=Destination clock' \
+		--signal '$(EPOCH_TB).report_valid=Source diagnostic valid' \
+		--signal '$(EPOCH_TB).source_up=Source admission enabled' \
+		--signal '$(EPOCH_TB).dest_epoch_valid=Destination epoch notice valid' \
+		--signal '$(EPOCH_TB).dest_epoch=Destination epoch'

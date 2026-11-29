@@ -12,6 +12,12 @@ The [exact rolling-window guard](sliding-quota.md) uses recorded
 admissions to enforce a shared and private cap. Limited offers receive
 the first feasible retry tick under the current policy.
 
+The [deferred rolling quota scheduler](rolling-deferred.md) queues offers in
+session order, rechecks exact native retry hints on profile changes, and
+expires stale offers with independent audit and TX handshakes. Its
+[epoch and retry waveform](rolling-deferred-epoch-waveform.svg) shows a
+parked session passing while its peer's TX remains backpressured.
+
 The [staged burst wrapper](quota-bursts.md) checks the combined cost
 of a group with one native admission before forwarding its payloads.
 

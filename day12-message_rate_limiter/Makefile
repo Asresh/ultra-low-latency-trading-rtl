@@ -333,3 +333,68 @@ waveform-profile: $(PROFILE_BUILD)/main.vvp ../scripts/render_vcd_waveform.py
 		--signal '$(PROFILE_TB).now_tick=Absolute admission tick' \
 		--signal '$(PROFILE_TB).port_debt_before=Port debt before offer' \
 		--signal '$(PROFILE_TB).a_status=Current audit status'
+
+ROLL_DEFER_BUILD := build/rolling-deferred
+ROLL_DEFER_TOP := rolling_quota_scheduler
+ROLL_DEFER_TB := tb_$(ROLL_DEFER_TOP)
+ROLL_DEFER_RTL := $(shell cat rtl_rolling_deferred.f)
+ROLL_DEFER_CASES := rolling-deferred-multi rolling-deferred-single
+.PHONY: test-rolling-deferred lint-rolling-deferred synth-rolling-deferred formal-rolling-deferred waveform-rolling-deferred $(ROLL_DEFER_CASES)
+test: test-rolling-deferred
+lint: lint-rolling-deferred
+synth: synth-rolling-deferred
+formal: formal-rolling-deferred
+waveform: waveform-rolling-deferred
+
+define rolling_deferred_case
+$(ROLL_DEFER_BUILD)/$(1).vvp: $(ROLL_DEFER_TB).sv $(ROLL_DEFER_RTL) rtl_rolling_deferred.f
+	mkdir -p $(ROLL_DEFER_BUILD)
+	$(IVERILOG) -g2012 -s $(ROLL_DEFER_TB) -P$(ROLL_DEFER_TB).SESSIONS=$(2) \
+		-P$(ROLL_DEFER_TB).DEPTH=$(3) -o $$@ -f rtl_rolling_deferred.f $$<
+
+rolling-deferred-$(1): $(ROLL_DEFER_BUILD)/$(1).vvp
+	$(PYTHON) -B rolling_quota_vectors.py $(ROLL_DEFER_BUILD)/$(1).hex \
+		--sessions $(2) --depth $(3) --seed $(4)
+	$(VVP) $$< +vectors=$(ROLL_DEFER_BUILD)/$(1).hex
+endef
+$(eval $(call rolling_deferred_case,multi,3,3,3381))
+$(eval $(call rolling_deferred_case,single,1,1,9638))
+
+test-rolling-deferred: $(ROLL_DEFER_CASES)
+
+lint-rolling-deferred:
+	$(VERILATOR) --lint-only -Wall --top-module $(ROLL_DEFER_TOP) -f rtl_rolling_deferred.f
+	$(VERILATOR) --lint-only -Wall --top-module $(ROLL_DEFER_TOP) -GSESSIONS=1 -GDEPTH=1 -f rtl_rolling_deferred.f
+
+synth-rolling-deferred:
+	mkdir -p $(ROLL_DEFER_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(ROLL_DEFER_BUILD)/synth.log -p 'read_slang --top $(ROLL_DEFER_TOP) $(ROLL_DEFER_RTL); synth -top $(ROLL_DEFER_TOP) -noabc; check -assert; stat'
+
+formal-rolling-deferred:
+	mkdir -p $(ROLL_DEFER_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(ROLL_DEFER_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_ROLLING_DEFERRED --top $(ROLL_DEFER_TOP) -G SESSIONS=2 -G DEPTH=1 -G TICK_W=4 -G COST_W=2 -G EPOCH_W=3 -G HISTORY_LOG=1 -G DATA_W=4 $(ROLL_DEFER_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 14 -set-assumes -prove-asserts -verify'
+
+waveform-rolling-deferred: $(ROLL_DEFER_BUILD)/multi.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B rolling_quota_vectors.py $(ROLL_DEFER_BUILD)/wave.hex --trials 0
+	$(VVP) $< +vectors=$(ROLL_DEFER_BUILD)/wave.hex +wave=$(ROLL_DEFER_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(ROLL_DEFER_BUILD)/native.vcd rolling-deferred-epoch-waveform.svg \
+		--start 128 --end 435 --title 'Day 12 · A parked head retries under a new policy while its peer holds TX' \
+		--signal '$(ROLL_DEFER_TB).now_tick=Absolute admission tick' \
+		--signal '$(ROLL_DEFER_TB).active_epoch=Native profile epoch' \
+		--signal '$(ROLL_DEFER_TB).native_probe=Rolling guard issue' \
+		--signal '$(ROLL_DEFER_TB).peer0_retry=Session 0 retry hint' \
+		--signal '$(ROLL_DEFER_TB).peer0_tag=Session 0 terminal tag' \
+		--signal '$(ROLL_DEFER_TB).peer0_attempts=Session 0 attempts' \
+		--signal '$(ROLL_DEFER_TB).peer0_transmit=Session 0 TX valid' \
+		--signal '$(ROLL_DEFER_TB).peer1_transmit=Session 1 TX valid' \
+		--signal '$(ROLL_DEFER_TB).peer1_ready=Session 1 TX ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(ROLL_DEFER_BUILD)/native.vcd rolling-deferred-expiry-waveform.svg \
+		--start 506 --end 642 --title 'Day 12 · Retry beyond the tick range expires without another debit' \
+		--signal '$(ROLL_DEFER_TB).now_tick=Absolute admission tick' \
+		--signal '$(ROLL_DEFER_TB).native_probe=Rolling guard issue' \
+		--signal '$(ROLL_DEFER_TB).native_receipt=Rolling guard receipt' \
+		--signal '$(ROLL_DEFER_TB).native_status=Rolling guard status' \
+		--signal '$(ROLL_DEFER_TB).native_retry_known=Retry fits tick range' \
+		--signal '$(ROLL_DEFER_TB).peer0_audit=Session 0 audit valid' \
+		--signal '$(ROLL_DEFER_TB).peer0_status=Session 0 terminal status' \
+		--signal '$(ROLL_DEFER_TB).peer0_transmit=Session 0 TX valid'

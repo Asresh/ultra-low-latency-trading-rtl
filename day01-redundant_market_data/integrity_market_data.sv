@@ -16,6 +16,7 @@ module integrity_market_data #(
     parameter integer RETIRED_HISTORY = 16,
     parameter integer EVIDENCE_DEPTH = 4,
     parameter integer TICK_W = 48,
+    parameter bit ENABLE_REFERENCE_DATA = 0,
     localparam integer OFFSET_W = $clog2(MESSAGE_BYTES+1),
     localparam integer EVIDENCE_W = EPOCH_W + 156 + 2*TICK_W + 2*OFFSET_W,
     localparam integer SLOT_W = SLOTS > 1 ? $clog2(SLOTS) : 1,
@@ -259,7 +260,8 @@ module integrity_market_data #(
             .PACKET_BYTES(PACKET_BYTES), .MESSAGE_BYTES(MESSAGE_BYTES), .BLOCKS(BLOCKS),
             .WINDOW(WINDOW), .GAP_TICKS(GAP_TICKS), .REQUEST_MAX(REQUEST_MAX),
             .MAX_REQUESTS_PER_HEAD(int'(MAX_REQUESTS_PER_HEAD[16*slot+:16])),
-            .RETRY_BACKOFF_SHIFT(int'(RETRY_BACKOFF_SHIFT[4*slot+:4]))
+            .RETRY_BACKOFF_SHIFT(int'(RETRY_BACKOFF_SHIFT[4*slot+:4])),
+            .ENABLE_REFERENCE_DATA(ENABLE_REFERENCE_DATA)
         ) receiver (
             .clk, .rst, .cfg_valid(install[slot]), .cfg_ready(install_ready[slot]),
             .cfg_session(install_session), .cfg_sequence(install_sequence),

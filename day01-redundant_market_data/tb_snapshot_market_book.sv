@@ -88,13 +88,92 @@ module tb_snapshot_market_book #(
     wire [3:0] query_fault;
     wire [63:0] query_fault_sequence;
 
+
+`ifdef REFERENCE_NATIVE
+    wire [SLOTS-1:0] reference_faulted;
+    logic ref_lookup_valid, ref_query_ready;
+    wire ref_lookup_ready, ref_query_valid;
+    logic [31:0] ref_lookup_tag;
+    logic [KEY_W-1:0] ref_lookup_slot;
+    logic [EPOCH_W-1:0] ref_lookup_epoch;
+    logic [15:0] ref_lookup_locate;
+    logic [7:0] ref_lookup_market;
+    wire [31:0] ref_query_tag;
+    wire [KEY_W-1:0] ref_query_slot;
+    wire [15:0] ref_query_locate;
+    wire [7:0] ref_query_market;
+    wire [2:0] ref_query_status, ref_query_present, ref_query_fault;
+    wire [EPOCH_W-1:0] ref_query_epoch;
+    wire [63:0] ref_query_next_sequence, ref_query_symbol;
+    wire ref_query_regular_eligible, ref_query_day_start;
+    wire [159:0] ref_query_directory;
+    wire [47:0] ref_query_action;
+    wire [7:0] ref_query_sho, ref_query_system, ref_query_breach;
+    wire [2:0] ref_query_halt_known, ref_query_halt_observed, ref_query_halted;
+    wire [63:0] ref_query_system_sequence, ref_query_breach_sequence;
+    wire [63:0] ref_query_directory_sequence, ref_query_action_sequence, ref_query_sho_sequence;
+    wire [191:0] ref_query_halt_sequences;
+    wire [63:0] ref_query_fault_sequence;
+    integer ref_seen = 0;
+    logic holding_ref = 0;
+    localparam integer REF_BUS_W = 32+KEY_W+16+8+3+EPOCH_W+64+2+64+3+160+48+8+9+16+192+6*64+3;
+    wire [REF_BUS_W-1:0] ref_bus = {
+        ref_query_tag, ref_query_slot, ref_query_locate, ref_query_market,
+        ref_query_status, ref_query_epoch, ref_query_next_sequence,
+        ref_query_regular_eligible, ref_query_day_start, ref_query_symbol,
+        ref_query_present, ref_query_directory, ref_query_action, ref_query_sho,
+        ref_query_halt_known, ref_query_halt_observed, ref_query_halted, ref_query_system, ref_query_breach,
+        ref_query_system_sequence, ref_query_breach_sequence,
+        ref_query_directory_sequence, ref_query_action_sequence, ref_query_sho_sequence,
+        ref_query_halt_sequences, ref_query_fault, ref_query_fault_sequence
+    };
+    logic [REF_BUS_W-1:0] saved_ref;
+`endif
+
+`ifndef REFERENCE_NATIVE
+    `define BOOK_IMPL dut.implementation
     snapshot_market_book #(
+`else
+    `define BOOK_IMPL dut
+    reference_snapshot_market_book #(
+        .REFERENCE_ENTRIES(4),
+        .REFERENCE_FILTER_SLOTS(3'b010),
+        .REFERENCE_LOCATES({64'b0, 16'b0, 16'b0, 16'd16, 16'd15, 64'b0}),
+`endif
         .SLOTS(SLOTS), .PACKET_BYTES(256), .MESSAGE_BYTES(64), .BLOCKS(8),
         .WINDOW(8), .GAP_TICKS(32), .REQUEST_MAX(8),
         .EPOCH_W(EPOCH_W), .WAIT_W(WAIT_W), .ORDERS(ORDERS), .DELTAS(DELTAS)
     ) dut (.*);
 
     integer audit = 0, cycle = 0, partition = 0;
+
+`ifdef REFERENCE_NATIVE
+    always @(posedge clk) begin
+        if (rst) begin
+            if (ref_query_valid || reference_faulted != 0)
+                $fatal(1, "reference status survived reset");
+            holding_ref <= 0;
+        end else begin
+            if (holding_ref && (!ref_query_valid || ref_bus !== saved_ref))
+                $fatal(1, "stalled reference lookup changed across a feed transfer");
+            holding_ref <= ref_query_valid && !ref_query_ready;
+            saved_ref <= ref_bus;
+            if (ref_query_valid && ref_query_ready) begin
+                ref_seen <= ref_seen + 1;
+                $fdisplay(audit,"V %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h",
+                          partition, ref_query_tag, ref_query_slot, ref_query_locate, ref_query_market,
+                          ref_query_status, ref_query_epoch, ref_query_next_sequence,
+                          ref_query_regular_eligible, ref_query_day_start, ref_query_symbol,
+                          ref_query_present, ref_query_directory, ref_query_action, ref_query_sho,
+                          ref_query_halt_known, ref_query_halt_observed, ref_query_halted,
+                          ref_query_system, ref_query_breach, ref_query_system_sequence,
+                          ref_query_breach_sequence, ref_query_directory_sequence, ref_query_action_sequence,
+                          ref_query_sho_sequence, ref_query_halt_sequences, ref_query_fault,
+                          ref_query_fault_sequence);
+            end
+        end
+    end
+`endif
     integer done_seen = 0, live_seen = 0, query_seen = 0;
     integer buffered_seen = 0, request_seen = 0;
     logic hold_query = 0, hold_receipt = 0, hold_done = 0;
@@ -143,8 +222,8 @@ module tb_snapshot_market_book #(
             saved_receipt <= receipt_bus;
             saved_done <= done_bus;
 
-            if (dut.event_valid && dut.event_ready)
-                $fdisplay(audit,"N %h %h %h %h",partition,dut.event_slot,dut.event_epoch,dut.event_data);
+            if (`BOOK_IMPL.event_valid && `BOOK_IMPL.event_ready)
+                $fdisplay(audit,"N %h %h %h %h",partition,`BOOK_IMPL.event_slot,`BOOK_IMPL.event_epoch,`BOOK_IMPL.event_data);
             if (receipt_valid && receipt_ready) begin
                 live_seen <= live_seen + 1;
                 $fdisplay(audit,"R %h %h %h %h %h %h %h %h",partition,receipt_slot,receipt_epoch,
@@ -162,9 +241,9 @@ module tb_snapshot_market_book #(
                 $fdisplay(audit,"D %h %h %h %h %h %h %h %h %h",partition,done_id,done_slot,done_status,
                           done_native_epoch,done_native_installed,done_book_committed,done_buffered,done_actual_crc);
             end
-            if (dut.restore_valid && dut.restore_ready && dut.restore_kind == 2)
-                $fdisplay(audit,"C %h %h %h %h %h",partition,dut.restore_id,dut.restore_slot,
-                          dut.restore_epoch,dut.restore_sequence);
+            if (`BOOK_IMPL.restore_valid && `BOOK_IMPL.restore_ready && `BOOK_IMPL.restore_kind == 2)
+                $fdisplay(audit,"C %h %h %h %h %h",partition,`BOOK_IMPL.restore_id,`BOOK_IMPL.restore_slot,
+                          `BOOK_IMPL.restore_epoch,`BOOK_IMPL.restore_sequence);
             if (delta_used != 0)
                 buffered_seen <= buffered_seen + 1;
             if (request_valid && request_ready) begin
@@ -199,9 +278,13 @@ module tb_snapshot_market_book #(
         if ($value$plusargs("waves=%s",waves)) begin
             $dumpfile(waves);
             $dumpvars(1,tb_snapshot_market_book);
-            $dumpvars(1,tb_snapshot_market_book.dut);
-            $dumpvars(1,tb_snapshot_market_book.dut.displayed_book);
+            $dumpvars(1,tb_snapshot_market_book.`BOOK_IMPL);
+            $dumpvars(1,tb_snapshot_market_book.`BOOK_IMPL.displayed_book);
         end
+`ifdef REFERENCE_NATIVE
+        ref_lookup_valid = 0;
+        ref_query_ready = 1;
+`endif
         begin_valid = 0;
         row_valid = 0;
         lookup_valid = 0;
@@ -265,6 +348,18 @@ module tb_snapshot_market_book #(
                     @(negedge clk);
                     lookup_valid = 0;
                 end
+`ifdef REFERENCE_NATIVE
+                "V": begin
+                    fields = $fscanf(source,"%h %h %h %h %h",ref_lookup_tag,ref_lookup_slot,
+                                     ref_lookup_epoch,ref_lookup_locate,ref_lookup_market);
+                    if (fields != 5)
+                        $fatal(1,"short reference lookup");
+                    ref_lookup_valid = 1;
+                    do @(posedge clk); while (!ref_lookup_ready);
+                    @(negedge clk);
+                    ref_lookup_valid = 0;
+                end
+`endif
                 "G": begin
                     fields = $fscanf(source,"%h %h",type_id,option);
                     if (fields != 2)
@@ -274,6 +369,9 @@ module tb_snapshot_market_book #(
                         1: receipt_ready = option != 0;
                         2: query_ready = option != 0;
                         3: done_ready = option != 0;
+`ifdef REFERENCE_NATIVE
+                        4: ref_query_ready = option != 0;
+`endif
                         default: $fatal(1,"unknown gate");
                     endcase
                 end
@@ -289,7 +387,10 @@ module tb_snapshot_market_book #(
                         4: while (cutover_phase != 4'(expected)) clock_step();
                         5: while (delta_used < OCC_W'(expected)) clock_step();
                         6: while (request_seen < expected) clock_step();
-                        7: while (!dut.s_valid || !dut.s_ready) clock_step();
+                        7: while (!`BOOK_IMPL.s_valid || !`BOOK_IMPL.s_ready) clock_step();
+`ifdef REFERENCE_NATIVE
+                        8: while (ref_seen < expected) clock_step();
+`endif
                         default: $fatal(1,"unknown barrier");
                     endcase
                 end
@@ -305,20 +406,20 @@ module tb_snapshot_market_book #(
                 end
                 "J": begin
                     fields = $fscanf(source,"%h %h %h",injected_slot,injected_epoch,injected_event);
-                    if (fields != 3 || dut.event_valid)
+                    if (fields != 3 || `BOOK_IMPL.event_valid)
                         $fatal(1,"cannot inject into a live native stream");
-                    force dut.event_valid = 1'b1;
-                    force dut.event_slot = injected_slot;
-                    force dut.event_epoch = injected_epoch;
-                    force dut.event_data = injected_event;
+                    force `BOOK_IMPL.event_valid = 1'b1;
+                    force `BOOK_IMPL.event_slot = injected_slot;
+                    force `BOOK_IMPL.event_epoch = injected_epoch;
+                    force `BOOK_IMPL.event_data = injected_event;
                     @(posedge clk);
-                    if (!dut.event_ready)
+                    if (!`BOOK_IMPL.event_ready)
                         $fatal(1,"injected native fault did not transfer");
                     @(negedge clk);
-                    release dut.event_valid;
-                    release dut.event_slot;
-                    release dut.event_epoch;
-                    release dut.event_data;
+                    release `BOOK_IMPL.event_valid;
+                    release `BOOK_IMPL.event_slot;
+                    release `BOOK_IMPL.event_epoch;
+                    release `BOOK_IMPL.event_data;
                 end
                 "X": begin
                     partition = partition + 1;
@@ -336,6 +437,7 @@ module tb_snapshot_market_book #(
                  cycle,live_seen,query_seen,done_seen);
         $finish;
     end
+`undef BOOK_IMPL
 endmodule
 
 `default_nettype wire

@@ -1,0 +1,24 @@
+[tasks]
+safety
+examples
+filtered
+
+[options]
+safety: mode bmc
+safety: depth 14
+examples: mode cover
+examples: depth 12
+filtered: mode bmc
+filtered: depth 14
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+~filtered: read_slang --formal --top mold_reference_state -D FORMAL_REFERENCE -G SLOTS=2 -G ENTRIES=2 -G EPOCH_W=3 mold_reference_state.sv
+filtered: read_slang --formal --top mold_reference_state -D FORMAL_REFERENCE -G SLOTS=2 -G ENTRIES=2 -G EPOCH_W=3 -G FILTER_SLOTS=1 -G SUBSCRIPTION_LOCATES=15 mold_reference_state.sv
+prep -top mold_reference_state
+
+[files]
+../mold_reference_state.sv

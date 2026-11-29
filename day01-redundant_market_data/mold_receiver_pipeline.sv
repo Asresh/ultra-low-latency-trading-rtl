@@ -8,7 +8,8 @@ module mold_receiver_pipeline #(
     parameter integer GAP_TICKS = 64,
     parameter integer REQUEST_MAX = 32,
     parameter integer MAX_REQUESTS_PER_HEAD = 0,
-    parameter integer RETRY_BACKOFF_SHIFT = 0
+    parameter integer RETRY_BACKOFF_SHIFT = 0,
+    parameter bit ENABLE_REFERENCE_DATA = 0
 ) (
     input  logic         clk,
     input  logic         rst,
@@ -151,7 +152,7 @@ module mold_receiver_pipeline #(
         .m_first(beat_first), .m_last(beat_last), .m_sequence(beat_sequence)
     );
 
-    itch_decode decoder (
+    itch_decode #(.ENABLE_REFERENCE_DATA(ENABLE_REFERENCE_DATA)) decoder (
         .clk, .rst(clear),
         .s_valid(beat_valid), .s_ready(beat_ready), .s_data(beat_data), .s_keep(beat_keep),
         .s_first(beat_first), .s_last(beat_last), .s_sequence(beat_sequence),

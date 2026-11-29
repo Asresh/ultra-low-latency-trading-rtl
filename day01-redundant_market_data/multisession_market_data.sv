@@ -13,6 +13,7 @@ module multisession_market_data #(
     parameter integer WAIT_W = 16,
     parameter logic [16*SLOTS-1:0] MAX_REQUESTS_PER_HEAD = '0,
     parameter logic [4*SLOTS-1:0] RETRY_BACKOFF_SHIFT = '0,
+    parameter bit ENABLE_REFERENCE_DATA = 0,
     localparam integer SLOT_W = SLOTS > 1 ? $clog2(SLOTS) : 1,
     localparam integer KEY_W = $clog2(SLOTS + 1)
 ) (
@@ -86,7 +87,8 @@ module multisession_market_data #(
         .SLOTS(SLOTS), .PACKET_BYTES(PACKET_BYTES), .MESSAGE_BYTES(MESSAGE_BYTES),
         .BLOCKS(BLOCKS), .WINDOW(WINDOW), .GAP_TICKS(GAP_TICKS), .REQUEST_MAX(REQUEST_MAX),
         .EPOCH_W(EPOCH_W), .WAIT_W(WAIT_W), .MAX_REQUESTS_PER_HEAD(MAX_REQUESTS_PER_HEAD),
-        .RETRY_BACKOFF_SHIFT(RETRY_BACKOFF_SHIFT), .RETIRED_HISTORY(0)
+        .RETRY_BACKOFF_SHIFT(RETRY_BACKOFF_SHIFT), .RETIRED_HISTORY(0),
+        .ENABLE_REFERENCE_DATA(ENABLE_REFERENCE_DATA)
     ) receiver (
         .feed_repair(2'b0), .integrity_valid(unused_integrity_valid), .integrity_ready(1'b1),
         .integrity_slot(unused_integrity_slot), .integrity_data(unused_integrity_data),

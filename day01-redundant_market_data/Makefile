@@ -398,7 +398,7 @@ waveform-book: $(BUILD)/book/native-5.vvp
 		--signal '$(BOOK_NATIVE).book_available=Available Slot Mask' \
 		--signal '$(BOOK_NATIVE).delta_used=Buffered Native Deltas' \
 		--signal '$(BOOK_NATIVE).publish_enable=Publish Permission' \
-		--signal '$(BOOK_NATIVE).dut.displayed_book.stage_publish=Physical Publish' \
+		--signal '$(BOOK_NATIVE).dut.implementation.displayed_book.stage_publish=Physical Publish' \
 		--signal '$(BOOK_NATIVE).receipt_valid=Receipt Valid' \
 		--signal '$(BOOK_NATIVE).receipt_slot=Receipt Slot' \
 		--signal '$(BOOK_NATIVE).receipt_sequence=Receipt Sequence' \
@@ -406,13 +406,84 @@ waveform-book: $(BUILD)/book/native-5.vvp
 		--signal '$(BOOK_NATIVE).query_shares=Shares Returned'
 	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/book/wave/native.vcd docs/staged-book-quarantine.svg \
 		--start 3700 --end 4050 --title 'A late sequence gap keeps a published image unavailable' \
-		--signal '$(BOOK_NATIVE).dut.restore_valid=Restore Valid' \
-		--signal '$(BOOK_NATIVE).dut.restore_kind=Restore Kind' \
-		--signal '$(BOOK_NATIVE).dut.restore_ready=Restore Ready' \
+		--signal '$(BOOK_NATIVE).dut.implementation.restore_valid=Restore Valid' \
+		--signal '$(BOOK_NATIVE).dut.implementation.restore_kind=Restore Kind' \
+		--signal '$(BOOK_NATIVE).dut.implementation.restore_ready=Restore Ready' \
 		--signal '$(BOOK_NATIVE).scope_gap=Late Route Gap' \
-		--signal '$(BOOK_NATIVE).dut.displayed_book.stage_publish=Physical Publish' \
+		--signal '$(BOOK_NATIVE).dut.implementation.displayed_book.stage_publish=Physical Publish' \
 		--signal '$(BOOK_NATIVE).route_fenced=Fenced Slot Mask' \
 		--signal '$(BOOK_NATIVE).route_quarantined=Quarantined Slot Mask' \
 		--signal '$(BOOK_NATIVE).book_available=Available Slot Mask' \
 		--signal '$(BOOK_NATIVE).done_status=Cutover Verdict' \
 		--signal '$(BOOK_NATIVE).query_status=Query Verdict'
+
+REFERENCE_SEED ?= 90153
+REFERENCE_EVENTS ?= 96
+REFERENCE_BUILD := $(BUILD)/reference
+
+.PHONY: test-reference lint-reference synth-reference formal-reference waveform-reference
+
+regress: test-reference
+lint: lint-reference
+synth: synth-reference
+formal: formal-reference
+waveform: waveform-reference
+
+$(REFERENCE_BUILD)/native.vvp: $(BOOK_NATIVE).sv $(RTL) $(MULTI_RTL) $(SNAPSHOT_RTL) $(BOOK_RTL) \
+                              $(SNAPSHOT_CRC) rtl.f multisession.f snapshot.f book.f
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -DREFERENCE_NATIVE -s $(BOOK_NATIVE) -o $@ \
+		-f rtl.f -f multisession.f -f snapshot.f -f book.f $<
+
+test-reference: $(REFERENCE_BUILD)/native.vvp
+	$(PYTHON) -B reference_status_verify.py build $(REFERENCE_BUILD)/run \
+		--seed $(REFERENCE_SEED) --events $(REFERENCE_EVENTS)
+	$(VVP) $< +out=$(REFERENCE_BUILD)/run
+	$(PYTHON) -B reference_status_verify.py check $(REFERENCE_BUILD)/run
+
+lint-reference:
+	$(VERILATOR) --lint-only -Wall --top-module reference_snapshot_market_book \
+		-f rtl.f -f multisession.f -f snapshot.f -f book.f
+
+synth-reference:
+	mkdir -p $(REFERENCE_BUILD)
+	$(YOSYS) -ql $(REFERENCE_BUILD)/synth.log -m slang -p 'read_slang --top reference_snapshot_market_book -G SLOTS=2 -G ORDERS=4 -G REFERENCE_ENTRIES=4 $(RTL) $(MULTI_RTL) $(SNAPSHOT_RTL) $(BOOK_RTL); synth -top reference_snapshot_market_book -noabc; check -assert; stat'
+
+formal-reference:
+	mkdir -p $(REFERENCE_BUILD)
+	cd formal && $(SBY) -f --prefix ../$(REFERENCE_BUILD)/formal reference_state.sby
+
+waveform-reference: $(REFERENCE_BUILD)/native.vvp
+	$(PYTHON) -B reference_status_verify.py build $(REFERENCE_BUILD)/wave --events 0
+	$(VVP) $< +out=$(REFERENCE_BUILD)/wave +waves=$(REFERENCE_BUILD)/wave/native.vcd
+	$(PYTHON) -B reference_status_verify.py check $(REFERENCE_BUILD)/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(REFERENCE_BUILD)/wave/native.vcd docs/reference-status-halt.svg \
+		--start 4320 --end 5520 --title 'Operational halts affect only the selected market center' \
+		--signal '$(BOOK_NATIVE).ref_query_ready=Reference Response Ready' \
+		--signal '$(BOOK_NATIVE).ref_query_valid=Reference Response Valid' \
+		--signal '$(BOOK_NATIVE).ref_query_market=Selected Center' \
+		--signal '$(BOOK_NATIVE).ref_query_halted=Center Halt Mask' \
+		--signal '$(BOOK_NATIVE).ref_query_regular_eligible=Regular-session Hint' \
+		--signal '$(BOOK_NATIVE).receipt_valid=Live Book Receipt Valid' \
+		--signal '$(BOOK_NATIVE).receipt_status=Book Receipt Status' \
+		--signal '$(BOOK_NATIVE).query_shares=Remaining Book Shares'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(REFERENCE_BUILD)/wave/native.vcd docs/reference-status-cutover.svg \
+		--start 7810 --end 8290 --title 'Selected reference epoch changes at native book publish' \
+		--signal '$(BOOK_NATIVE).dut.displayed_book.stage_publish=Physical Publish' \
+		--signal '$(BOOK_NATIVE).route_fenced=Cutover Fence Mask' \
+		--signal '$(BOOK_NATIVE).delta_used=Buffered Deltas' \
+		--signal '$(BOOK_NATIVE).ref_query_valid=Reference Response Valid' \
+		--signal '$(BOOK_NATIVE).ref_query_status=Reference Response Status' \
+		--signal '$(BOOK_NATIVE).ref_query_epoch=Reference Response Epoch' \
+		--signal '$(BOOK_NATIVE).receipt_type=Live ITCH Type' \
+		--signal '$(BOOK_NATIVE).query_shares=Remaining Book Shares'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(REFERENCE_BUILD)/wave/native.vcd docs/reference-status-isolation.svg \
+		--start 12260 --end 12540 --title 'Malformed administration leaves the order cursor live' \
+		--signal '$(BOOK_NATIVE).reference_faulted=Reference Fault Mask' \
+		--signal '$(BOOK_NATIVE).book_available=Displayed Book Available Mask' \
+		--signal '$(BOOK_NATIVE).receipt_valid=Book Receipt Valid' \
+		--signal '$(BOOK_NATIVE).receipt_type=Book Receipt ITCH Type' \
+		--signal '$(BOOK_NATIVE).receipt_status=Book Receipt Status' \
+		--signal '$(BOOK_NATIVE).ref_query_valid=Reference Response Valid' \
+		--signal '$(BOOK_NATIVE).ref_query_fault=Reference Fault Code' \
+		--signal '$(BOOK_NATIVE).query_shares=Remaining Book Shares'

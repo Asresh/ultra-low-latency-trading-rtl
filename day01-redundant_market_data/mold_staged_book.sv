@@ -7,6 +7,7 @@ module mold_staged_book #(
     parameter integer EPOCH_W = 16,
     parameter integer ORDERS = 8,
     parameter integer MAX_ROWS = 2*ORDERS,
+    parameter bit ENABLE_REFERENCE_DATA = 0,
     localparam integer KEY_W = $clog2(SLOTS+1),
     localparam integer COUNT_W = $clog2(MAX_ROWS+2),
     localparam integer SIZE_W = $clog2(ORDERS+1),
@@ -137,7 +138,8 @@ module mold_staged_book #(
     logic live_reclaim, live_create;
     order_t previous, updated, candidate;
     wire [63:0] result_ref = event_status == APPLIED && event_type == "U" ?
-                             event_replacement : event_ref;
+                             event_replacement :
+                             event_status == NON_BOOK ? 64'd0 : event_ref;
 
     assign book_available = rst ? '0 : seeded & ~(faulted | route_fenced | route_quarantined);
     assign book_faulted = rst ? '0 : faulted;
@@ -149,6 +151,13 @@ module mold_staged_book #(
             "S", "R", "H", "Y", "L", "V", "W", "K", "J", "h", "P", "Q", "B", "I", "N":
                 passive_type = 1;
             default: passive_type = 0;
+        endcase
+    endfunction
+
+    function automatic logic reference_type(input logic [7:0] kind);
+        case (kind)
+            "S", "R", "H", "Y", "h", "W": reference_type = 1;
+            default: reference_type = 0;
         endcase
     endfunction
 
@@ -194,7 +203,8 @@ module mold_staged_book #(
         else if (sequence_disposition != 0 || decoder_expected != event_sequence ||
                  sequences[live_key] != event_sequence)
             event_status = BAD_SEQUENCE;
-        else if (decode_result == 1 && passive_type(event_type))
+        else if ((decode_result == 1 && passive_type(event_type)) ||
+                 (ENABLE_REFERENCE_DATA && reference_type(event_type) && decode_result[1]))
             event_status = NON_BOOK;
         else if (decode_result != 0)
             event_status = BAD_EVENT;

@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
-// NASDAQ TotalView-ITCH 5.0 order messages on a message-aligned 64-bit stream.
-module itch_decode (
+// Nasdaq TotalView-ITCH 5.0 on a message-aligned 64-bit stream.
+module itch_decode #(
+    parameter bit ENABLE_REFERENCE_DATA = 0
+) (
     input  logic        clk,
     input  logic        rst,
 
@@ -36,7 +38,7 @@ module itch_decode (
     output logic [7:0]  m_printable,
     output logic [31:0] m_mpid
 );
-    localparam logic [1:0] DECODED = 2'd0, UNSUPPORTED = 2'd1, MALFORMED = 2'd2;
+    localparam logic [1:0] DECODED = 2'd0, UNSUPPORTED = 2'd1, MALFORMED = 2'd2, REFERENCE = 2'd3;
     localparam logic [1:0] IN_ORDER = 2'd0, UNSEEDED = 2'd1, GAP = 2'd2, STALE = 2'd3;
 
     typedef struct packed {
@@ -70,6 +72,11 @@ module itch_decode (
             "X": shape = {1'b1, 3'd2, 8'h7f}; // 23 bytes
             "D": shape = {1'b1, 3'd2, 8'h07}; // 19 bytes
             "U": shape = {1'b1, 3'd4, 8'h07}; // 35 bytes
+            "S", "W": shape = ENABLE_REFERENCE_DATA ? {1'b1, 3'd1, 8'h0f} : '0;
+            "R": shape = ENABLE_REFERENCE_DATA ? {1'b1, 3'd4, 8'h7f} : '0;
+            "H": shape = ENABLE_REFERENCE_DATA ? {1'b1, 3'd3, 8'h01} : '0;
+            "Y": shape = ENABLE_REFERENCE_DATA ? {1'b1, 3'd2, 8'h0f} : '0;
+            "h": shape = ENABLE_REFERENCE_DATA ? {1'b1, 3'd2, 8'h1f} : '0;
             default: shape = '0;
         endcase
     endfunction
@@ -81,6 +88,22 @@ module itch_decode (
                 prefix_keep = 1'b1;
             default: prefix_keep = 1'b0;
         endcase
+    endfunction
+
+    function automatic logic padded_symbol(input logic [63:0] symbol);
+        logic padding;
+        logic [7:0] letter;
+        begin
+            padding = 0;
+            padded_symbol = symbol[63:56] != " ";
+            for (int position = 0; position < 8; position++) begin
+                letter = symbol[63-8*position -: 8];
+                if (letter == " ")
+                    padding = 1;
+                else if (padding || letter < 8'h21 || letter > 8'h7e)
+                    padded_symbol = 0;
+            end
+        end
     endfunction
 
     logic in_frame, frame_framed, frame_bad;
@@ -167,15 +190,67 @@ module itch_decode (
         end
     end
 
-    // The shortest supported message ends on beat two. Its first two
-    // beats are always registered. Only beats two and three need a
-    // bypass when they are the final beat of a supported message.
+    // Retain network byte offsets even when the final beat is still on the input.
     always @* begin
         message_data = {prefix[247:0], wire_beat};
+        if (ENABLE_REFERENCE_DATA && beat_index == 3'd1)
+            message_data[255:192] = wire_beat;
         if (beat_index == 3'd2)
             message_data[191:128] = wire_beat;
         if (beat_index == 3'd3)
             message_data[127:64] = wire_beat;
+    end
+
+    // Reference events use a distinct result and preserve the exact wire suffix.
+    // The order-reference lanes are inactive when this result is selected.
+    logic reference_kind, reference_good;
+    logic [159:0] reference_suffix;
+    wire [63:0] reference_symbol = message_data[319-11*8 -: 64];
+    wire [15:0] reference_locate = message_data[319-1*8 -: 16];
+    wire [7:0] system_value = message_data[319-11*8 -: 8];
+    wire [7:0] stock_value = message_data[319-19*8 -: 8];
+    wire [7:0] halt_action = message_data[319-20*8 -: 8];
+    always @* begin
+        reference_kind = ENABLE_REFERENCE_DATA;
+        reference_good = padded_symbol(reference_symbol) && reference_locate != 0;
+        reference_suffix = '0;
+        case (msg_type_now)
+            "S": begin
+                reference_suffix[159:152] = system_value;
+                reference_good = reference_locate == 0 &&
+                    (system_value == "O" || system_value == "S" || system_value == "Q" ||
+                     system_value == "M" || system_value == "E" || system_value == "C");
+            end
+            "W": begin
+                reference_suffix[159:152] = system_value;
+                reference_good = reference_locate == 0 &&
+                    (system_value == "1" || system_value == "2" || system_value == "3");
+            end
+            "R": begin
+                reference_suffix = message_data[319-19*8 -: 160];
+                reference_good = reference_good &&
+                    (reference_suffix[111:104] == "Y" || reference_suffix[111:104] == "N") &&
+                    (reference_suffix[79:72] == "P" || reference_suffix[79:72] == "T");
+            end
+            "H": begin
+                reference_suffix[159:112] = message_data[319-19*8 -: 48];
+                reference_good = reference_good &&
+                    (stock_value == "H" || stock_value == "P" ||
+                     stock_value == "Q" || stock_value == "T");
+            end
+            "Y": begin
+                reference_suffix[159:152] = stock_value;
+                reference_good = reference_good &&
+                    (stock_value == "0" || stock_value == "1" || stock_value == "2");
+            end
+            "h": begin
+                reference_suffix[159:144] = {stock_value, halt_action};
+                reference_good = reference_good &&
+                    (stock_value == "Q" || stock_value == "B" || stock_value == "X") &&
+                    (halt_action == "H" || halt_action == "T");
+            end
+            default: reference_kind = 0;
+        endcase
     end
 
     always @* begin
@@ -188,7 +263,7 @@ module itch_decode (
 
         // A/F and C always end on beat four, so these enums are already
         // in the prefix registers when any valid payload can be emitted.
-        if (bad_now || ((msg_type_now == "A" || msg_type_now == "F") &&
+        if (bad_now || (reference_kind && !reference_good) || ((msg_type_now == "A" || msg_type_now == "F") &&
                         prefix[255-19*8 -: 8] != "B" &&
                         prefix[255-19*8 -: 8] != "S") ||
                        (msg_type_now == "C" && prefix[7:0] != "Y" &&
@@ -197,13 +272,19 @@ module itch_decode (
         end else if (!known_type) begin
             decoded.result = UNSUPPORTED;
         end else begin
-            decoded.result = DECODED;
+            decoded.result = reference_kind ? REFERENCE : DECODED;
             decoded.locate    = message_data[319-1*8  -: 16];
             decoded.tracking  = message_data[319-3*8  -: 16];
             decoded.timestamp = message_data[319-5*8  -: 48];
             decoded.order_ref = message_data[319-11*8 -: 64];
 
             case (msg_type_now)
+                "S", "W", "R", "H", "Y", "h": begin
+                    {decoded.order_ref, decoded.new_order_ref, decoded.side, decoded.shares} =
+                        {reference_suffix, 8'b0};
+                    if (msg_type_now != "S" && msg_type_now != "W")
+                        decoded.stock = reference_symbol;
+                end
                 "A", "F": begin
                     decoded.side   = message_data[319-19*8 -: 8];
                     decoded.shares = message_data[319-20*8 -: 32];

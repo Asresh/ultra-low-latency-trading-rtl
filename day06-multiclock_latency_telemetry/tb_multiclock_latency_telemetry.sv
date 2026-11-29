@@ -17,6 +17,7 @@ module tb_multiclock_latency_telemetry;
     wire pps_valid;
     wire [63:0] pps_ticks, pps_nanoseconds, now_tick, now_ns;
     wire epoch_exhausted;
+    wire [7:0] event_epoch;
 
     logic [PROBES-1:0] probe_valid = '0, probe_end = '0;
     logic [PROBES*TAG_W-1:0] probe_tags = '0;

@@ -240,3 +240,62 @@ waveform-window: $(BUILD)/window-7.vvp
 		--signal '$(WINDOW_TB).m_seen=Eligible samples' --signal '$(WINDOW_TB).m_evicted=Evicted samples' \
 		--signal '$(WINDOW_TB).m_p50=P50 ticks' --signal '$(WINDOW_TB).m_p95=P95 ticks' \
 		--signal '$(WINDOW_TB).m_overruns=Deadline overruns'
+
+OPERATION_TOP := latency_operation_attribution
+OPERATION_TB := tb_latency_operation_attribution
+OPERATION_PROFILES := operation-small operation-main operation-wide
+.PHONY: test-operation lint-operation synth-operation formal-operation waveform-operation $(OPERATION_PROFILES)
+
+test: test-operation
+lint: lint-operation
+synth: synth-operation
+formal: formal-operation
+waveform: waveform-operation
+
+define operation_case
+$(BUILD)/operation-$(1).vvp: $(OPERATION_TOP).sv $(OPERATION_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(OPERATION_TB) -P$(OPERATION_TB).STAGES=$(2) -P$(OPERATION_TB).ROWS=$(3) -o $$@ $$^
+
+operation-$(1): $(BUILD)/operation-$(1).vvp
+	$(PYTHON) -B operation_vectors.py $(BUILD)/operation-$(1).txt --stages $(2) --depth $(3) --seed $(4)
+	$(VVP) $$< +vectors=$(BUILD)/operation-$(1).txt
+endef
+
+$(eval $(call operation_case,small,2,1,60401))
+$(eval $(call operation_case,main,3,5,60313))
+$(eval $(call operation_case,wide,4,7,60427))
+
+$(BUILD)/operation-native.vvp: tb_latency_operation_native.sv $(RTL) rtl.f | $(BUILD)
+	$(IVERILOG) -g2012 -s tb_latency_operation_native -o $@ -f rtl.f $<
+
+test-operation: $(OPERATION_PROFILES) $(BUILD)/operation-native.vvp
+	$(VVP) $(BUILD)/operation-native.vvp
+
+lint-operation:
+	$(VERILATOR) --lint-only -Wall --top-module $(OPERATION_TOP) $(OPERATION_TOP).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(OPERATION_TOP) -GSTAGES=2 -GROWS=1 -GEPOCH_W=3 $(OPERATION_TOP).sv
+
+synth-operation: | $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/operation-synth.log -p 'read_slang --top $(OPERATION_TOP) $(OPERATION_TOP).sv; synth -top $(OPERATION_TOP) -noabc; check -assert; stat'
+
+formal-operation: | $(BUILD)
+	$(SBY) -f --prefix $(BUILD)/operation-formal operation.sby
+
+waveform-operation: $(BUILD)/operation-main.vvp
+	$(PYTHON) -B operation_vectors.py $(BUILD)/operation-wave.txt --cycles 0
+	$(VVP) $< +vectors=$(BUILD)/operation-wave.txt +wave=$(BUILD)/operation-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/operation-wave.vcd operation-waveform.svg \
+		--start 5 --end 78 --title 'Out-of-order stage reports reconstruct one held operation timeline' \
+		--signal '$(OPERATION_TB).clk=Reference clock' \
+		--signal '$(OPERATION_TB).sample_valid=Report offered' --signal '$(OPERATION_TB).report_class=Stage class' \
+		--signal '$(OPERATION_TB).sampled_status=Sample decision' --signal '$(OPERATION_TB).m_valid=Timeline offered' \
+		--signal '$(OPERATION_TB).m_ready=Timeline ready' --signal '$(OPERATION_TB).m_present=Stage mask' \
+		--signal '$(OPERATION_TB).m_span=Total span' --signal '$(OPERATION_TB).m_stage_sum=Stage work' \
+		--signal '$(OPERATION_TB).m_seam_sum=Handoff ticks' --signal '$(OPERATION_TB).m_peak_stage=Longest stage'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/operation-wave.vcd operation-fence.svg \
+		--start 230 --end 308 --title 'The same logical tag cannot join across a telemetry epoch fence' \
+		--signal '$(OPERATION_TB).sample_valid=Report offered' --signal '$(OPERATION_TB).report_tag=Logical tag' \
+		--signal '$(OPERATION_TB).active_epoch=Manager epoch' --signal '$(OPERATION_TB).sample_epoch=Report epoch' \
+		--signal '$(OPERATION_TB).sampled_status=Sample decision' --signal '$(OPERATION_TB).m_valid=Timeline valid' \
+		--signal '$(OPERATION_TB).m_epoch=Timeline epoch' --signal '$(OPERATION_TB).m_status=Timeline verdict' \
+		--signal '$(OPERATION_TB).m_present=Stage mask'

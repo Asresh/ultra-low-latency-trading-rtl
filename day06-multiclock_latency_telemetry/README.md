@@ -137,6 +137,14 @@ The histogram header uses magic `LTS1`, a 32-bit sequence, and the 64-bit closin
 
 The trace header zeroes bits 319:160. Bits 159:128 hold `LTR1`; 127:96 sequence; 95:32 trigger tick; 31:24 retained record count; 23:16 the zero-based trigger offset; 15:13 trigger status; 12 denotes a latency-threshold trigger. Follow it with the retained result words. Reset abandons any partial frame. Snapshot and trace exports are ready/valid records rather than a PCIe, network, or storage protocol.
 
+## Multistage operation attribution
+
+The [operation attribution tap](operation-attribution.md) joins accepted
+native stage reports by logical tag and telemetry epoch. It preserves
+exact segment durations and handoff gaps, closes incomplete operations
+on timeout or epoch change, and exposes losses during diagnostic stalls.
+The guide includes native integration and two checked waveforms.
+
 ## Exact rolling tail-latency windows
 
 The [exact window tap](exact-window.md) measures nearest-rank P50 and P95 on the latest matching reports, with exact retained deadline overruns. Its epoch-checked cut can change the watched path and limit while a delayed snapshot is read over a separate ready/valid link. The guide includes the measured waveform and a native cross-clock integration example.

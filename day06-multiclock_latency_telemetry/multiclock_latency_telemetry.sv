@@ -65,7 +65,8 @@ module multiclock_latency_telemetry #(
     output wire [63:0]                    pps_nanoseconds,
     output wire [63:0]                    now_tick,
     output wire [63:0]                    now_ns,
-    output wire                           epoch_exhausted
+    output wire                           epoch_exhausted,
+    output wire [7:0]                     event_epoch
 );
     localparam integer EPOCH_W = 8;
     localparam integer TAGGED_W = RECORD_W + EPOCH_W;
@@ -99,6 +100,7 @@ module multiclock_latency_telemetry #(
     logic exhausted;
     wire [EPOCH_W-1:0] next_epoch = epoch + 1'b1;
     assign epoch_exhausted = exhausted;
+    assign event_epoch = epoch;
     always_ff @(posedge ref_clk) begin
         if (ref_reset) begin
             epoch <= '0;

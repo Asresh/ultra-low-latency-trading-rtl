@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-module tb_causal_credit_handoff;
+module tb_causal_credit_handoff #(parameter bit VECTOR=0);
     localparam integer PAYLOAD_W=38;
     logic clk=0,rst=1;
     always #5 clk=!clk;
@@ -31,6 +31,7 @@ module tb_causal_credit_handoff;
 
     wire enqueue_ready;
     wire gate_ready=enqueue_ready || !g_applicable;
+    wire forward_order=g_valid && g_applicable && enqueue_ready;
     causal_order_gate #(.SESSIONS(2),.WINDOW(3),.EPOCH_W(2),.SEQ_W(4),.TTL_W(8)) gate (
         .clk,.rst,.c_valid(g_cfg_valid),.c_ready(g_cfg_ready),.c_op(2'd0),.c_session(g_cfg_session),
         .c_expected_epoch(2'd0),.c_sequence(4'd1),.reply_valid(g_cfg_ack),.reply_ready(1'b1),
@@ -59,23 +60,57 @@ module tb_causal_credit_handoff;
     wire [PAYLOAD_W-1:0] tx_record;
     wire [2:0] credit_result;
 
-    leased_credit_scheduler #(
-        .CLASSES(2),.DEPTH(2),.PAYLOAD_W(PAYLOAD_W),.LEASE_SLOTS(3),.GEN_W(4)
-    ) transport (
-        .clk,.rst,
-        .s_valid(g_valid && g_applicable && enqueue_ready),.s_ready(enqueue_ready),
-        .s_class(g_out_session[0]),.s_cost(g_cost),.s_tag(g_out_tag),
-        .s_payload({g_out_epoch,g_out_sequence,g_out_body}),.s_rejected(credit_input_rejected),
-        .m_valid(tx_valid),.m_ready(tx_ready),.m_class(tx_lane),.m_cost(tx_cost),
-        .m_tag(tx_tag),.m_payload(tx_record),.m_lease(tx_token),
-        .ctl_valid(credit_valid),.ctl_ready(credit_ready),.ctl_op(credit_op),
-        .ctl_class(credit_lane),.ctl_amount(8'd3),.ctl_weight(4'd1),
-        .ctl_lease(credit_token),.ctl_tag(16'd0),
-        .report_valid(credit_ack),.report_ready(1'b1),.report_op(),.report_class(),
-        .report_status(credit_result),.report_capacity(),.report_available(available),
-        .report_inflight(in_flight),.report_queued(),.report_weight(),.report_lease(),
-        .report_tag(),.lease_active(),.lease_exhausted()
-    );
+    if (VECTOR) begin : transport_vector
+        wire [1:0] ingress_ready, ingress_rejected, native_lane;
+        wire [15:0] lane_bytes;
+
+        assign enqueue_ready=ingress_ready[g_out_session[0]];
+        assign credit_input_rejected=|ingress_rejected;
+        assign tx_lane=native_lane[0];
+        assign in_flight=lane_bytes[8*credit_lane+:8];
+        assign available=8'd3-in_flight;
+
+        vector_credit_scheduler #(
+            .LANES(2),.DEPTH(2),.SLOTS(3),.DESC_W(4),.BYTE_W(8),
+            .GEN_W(4),.RUN_W(2),.DATA_W(PAYLOAD_W),.DESCRIPTOR_WORK(1),
+            .PORT_DESCRIPTORS(4'd2),.PORT_BYTES(8'd6),
+            .LANE_DESCRIPTORS({2{4'd1}}),.LANE_BYTES({2{8'd3}})
+        ) transport (
+            .clk,.rst,.run_identity(2'd1),
+            .s_valid(forward_order ? (2'b01<<g_out_session[0]) : 2'b00),
+            .s_ready(ingress_ready),.s_rejected(ingress_rejected),.s_descriptors({2{4'd1}}),
+            .s_bytes({2{g_cost}}),.s_tags({2{g_out_tag}}),
+            .s_payloads({2{{g_out_epoch,g_out_sequence,g_out_body}}}),
+            .g_valid(tx_valid),.g_ready(tx_ready),.g_status(),.g_slot(tx_token[5:4]),
+            .g_lane(native_lane),.g_run(),.g_generation(tx_token[3:0]),.g_descriptors(),
+            .g_bytes(tx_cost),.g_tag(tx_tag),.g_payload(tx_record),.g_blocked(),
+            .r_valid(credit_valid),.r_ready(credit_ready),.r_slot(credit_token[5:4]),
+            .r_run(2'd1),.r_generation(credit_token[3:0]),.r_mask(2'b11),.r_descriptor_total(4'd1),
+            .r_byte_total(8'd3),.r_tag(16'd0),
+            .a_valid(credit_ack),.a_ready(1'b1),.a_status(credit_result),.a_slot(),.a_run(),
+            .a_generation(),.a_tag(),.a_released_descriptors(),.a_released_bytes(),.a_closed(),
+            .used_port_descriptors(),.used_port_bytes(),.used_lane_descriptors(),.used_lane_bytes(lane_bytes),
+            .active_slots(),.exhausted_slots(),.queue_depth(),.credit_eligible(),.lane_deficits(),.advances()
+        );
+    end else begin : transport_scalar
+        leased_credit_scheduler #(
+            .CLASSES(2),.DEPTH(2),.PAYLOAD_W(PAYLOAD_W),.LEASE_SLOTS(3),.GEN_W(4)
+        ) transport (
+            .clk,.rst,
+            .s_valid(forward_order),.s_ready(enqueue_ready),
+            .s_class(g_out_session[0]),.s_cost(g_cost),.s_tag(g_out_tag),
+            .s_payload({g_out_epoch,g_out_sequence,g_out_body}),.s_rejected(credit_input_rejected),
+            .m_valid(tx_valid),.m_ready(tx_ready),.m_class(tx_lane),.m_cost(tx_cost),
+            .m_tag(tx_tag),.m_payload(tx_record),.m_lease(tx_token),
+            .ctl_valid(credit_valid),.ctl_ready(credit_ready),.ctl_op(credit_op),
+            .ctl_class(credit_lane),.ctl_amount(8'd3),.ctl_weight(4'd1),
+            .ctl_lease(credit_token),.ctl_tag(16'd0),
+            .report_valid(credit_ack),.report_ready(1'b1),.report_op(),.report_class(),
+            .report_status(credit_result),.report_capacity(),.report_available(available),
+            .report_inflight(in_flight),.report_queued(),.report_weight(),.report_lease(),
+            .report_tag(),.lease_active(),.lease_exhausted()
+        );
+    end
 
     integer sent=0, results=0;
     always @(posedge clk) begin
@@ -148,8 +183,10 @@ module tb_causal_credit_handoff;
         logic [5:0] a,x,b;
         repeat(2) @(negedge clk);
         rst=0;
-        configure_credit(0,0,0);
-        configure_credit(0,1,0);
+        if(!VECTOR) begin
+            configure_credit(0,0,0);
+            configure_credit(0,1,0);
+        end
         open_session(0);
         open_session(1);
         order(0,1,0,'h11);
@@ -171,7 +208,8 @@ module tb_causal_credit_handoff;
         confirm(0,2);
         repeat(8) @(negedge clk);
         if(sent!=3 || results!=3 || tx_valid) $fatal(1,"credit and causal flow did not retire");
-        $display("PASS causal credit handoff: independent lease refunds and venue acknowledgment");
+        $display("PASS causal %s credit handoff: independent lease refunds and venue acknowledgment",
+                 VECTOR ? "vector" : "scalar");
         $finish;
     end
 

@@ -9,6 +9,17 @@ The optional [causal order gate](causal-gate.md) delays a dependent
 order until an earlier same-session command has a confirmed success,
 while independent sessions continue dispatching.
 
+The [vector credit gate](vector-credits.md) reserves transmit
+descriptors and packet bytes atomically across both lane and port
+limits. Each lease supports independently reported partial releases.
+The [work-weighted vector scheduler](vector-scheduler.md) adds a FIFO
+per class and books payable heads through that ledger. It keeps
+constrained lanes in order while other lanes can use available
+descriptors and buffer bytes.
+The [epoch-fenced failover stage](vector-failover.md) can move staged
+orders to a replacement adapter while preserving the offered path and
+return authority of earlier orders.
+
 ## Where it fits
 
 - **Cancel and new-order traffic on one transmit path.** Give cancels a small independent queue and credit budget. If the new-order lane runs out of capacity, a queued cancel with available credit can still compete for the next opportunity. The classifier and session sequencer remain outside the core. Keep dependent messages in the same FIFO or explicitly sequence them upstream. CME Group documents separate cancel and common application message controls on iLink sessions. Those time-window policies belong in the session’s rate controls. The example here budgets local adapter capacity. [CME Group iLink messaging controls](https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457317540/)
@@ -90,6 +101,19 @@ The default has three classes and four entries per FIFO with 8-bit credit amount
 The directed bench configures lane 0 with three credits and lane 1 with two. At 35 ns, tag `0x1` becomes valid on lane 0 while the sink is stalled. An early refund reports `OVER_REFUND` (`0x4`) at 45 ns because lane 0 still has its three free units. A resize reports `BUSY` (`0x3`) at 65 ns. The sink accepts tag `0x1` at 75 ns and lane 0’s report shows three in-flight credits. Lane 1 transfers tag `0x3` at 85 ns as a valid refund restores lane 0’s free credit. Its queued tag `0x2` transfers at 95 ns.
 
 `make waveform` reruns the checked directed bench and regenerates the SVG. The complete VCD is in `build/egress.vcd`.
+
+## Lease-backed packet transport
+
+The optional [physical frame transport array](vector-frame.md) reads a booked
+packet by lease identity, validates its complete local byte image, and returns
+descriptors and captured bytes at their respective ownership boundaries. The
+guide includes the native credit wiring, a gateway use case, and a measured
+packet trace.
+
+The [leased-credit checkpoint](credit-checkpoint.md) captures the native
+ownership table at a bounded drain point and independently recomputes
+descriptors and bytes from the captured leases. It releases the live ledger
+before sending the frozen image to a host recorder.
 
 ## Reproduce and verify
 

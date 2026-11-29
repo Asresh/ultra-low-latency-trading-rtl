@@ -1,0 +1,32 @@
+[tasks]
+bmc
+cover
+native_bmc native
+native_cover native
+
+[options]
+bmc: mode bmc
+cover: mode cover
+native_bmc: mode bmc
+native_cover: mode cover
+depth 13
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+bmc: read_slang --top vector_credit_checkpoint -D FORMAL_CREDIT_CHECKPOINT -G LANES=2 -G SLOTS=2 -G DESC_W=2 -G BYTE_W=3 -G GEN_W=2 -G RUN_W=2 -G ID_W=2 -G DRAIN_MAX=3 vector_credit_checkpoint.sv
+cover: read_slang --top vector_credit_checkpoint -D FORMAL_CREDIT_CHECKPOINT -G LANES=2 -G SLOTS=2 -G DESC_W=2 -G BYTE_W=3 -G GEN_W=2 -G RUN_W=2 -G ID_W=2 -G DRAIN_MAX=3 vector_credit_checkpoint.sv
+bmc: prep -top vector_credit_checkpoint
+cover: prep -top vector_credit_checkpoint
+native: read_slang --top vector_credit_checkpoint_gate -D FORMAL_NATIVE_CHECKPOINT -G LANES=2 -G SLOTS=2 -G DESC_W=2 -G BYTE_W=3 -G GEN_W=2 -G RUN_W=2 -G DATA_W=2 -G ID_W=2 -G DRAIN_MAX=3 -G PORT_DESCRIPTORS=3 -G PORT_BYTES=5 -G LANE_DESCRIPTORS=15 -G LANE_BYTES=45 vector_credit_gate.sv vector_credit_checkpoint.sv vector_credit_checkpoint_gate.sv
+native: prep -top vector_credit_checkpoint_gate
+memory_map
+opt
+check -assert
+
+[files]
+vector_credit_checkpoint.sv
+vector_credit_gate.sv
+vector_credit_checkpoint_gate.sv

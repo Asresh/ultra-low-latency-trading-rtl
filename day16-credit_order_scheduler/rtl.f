@@ -1,2 +1,7 @@
 credit_order_scheduler.sv
 causal_order_gate.sv
+vector_credit_gate.sv
+vector_credit_scheduler.sv
+vector_lease_failover.sv
+vector_credit_checkpoint.sv
+vector_credit_checkpoint_gate.sv

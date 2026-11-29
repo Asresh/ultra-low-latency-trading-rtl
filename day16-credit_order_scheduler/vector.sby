@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 11
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top vector_credit_gate -D FORMAL_VECTOR -G LANES=2 -G SLOTS=2 -G DESC_W=2 -G BYTE_W=3 -G GEN_W=2 -G RUN_W=2 -G DATA_W=2 -G PORT_DESCRIPTORS=3 -G PORT_BYTES=5 -G LANE_DESCRIPTORS=15 -G LANE_BYTES=45 vector_credit_gate.sv
+prep -top vector_credit_gate
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+vector_credit_gate.sv

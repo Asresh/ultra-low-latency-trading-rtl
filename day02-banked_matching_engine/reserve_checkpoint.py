@@ -1,14 +1,14 @@
 """Extract a checked reserve-book image and build an RTL restore tape."""
 
 import argparse
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 import json
 from pathlib import Path
 import struct
 from zlib import crc32
 
 from reserve_model import (
-    Command, Geometry, ImportPart, Kind, Operation, PROFILES, check_unsigned, pack, unpack,
+    Command, Geometry, ImportPart, Kind, Operation, PROFILES, Result, check_unsigned, pack, unpack,
 )
 from reserve_verify import parse_trace
 
@@ -167,6 +167,7 @@ class Captured:
     command_sequence: int
     last_event_sequence: int
     terminal_cycle: int
+    extensions: tuple = ()
 
 
 @dataclass
@@ -175,9 +176,10 @@ class _Pending:
     command_sequence: int
     event_sequence: int
     orders: list
+    extensions: list = field(default_factory=list)
 
 
-def extract(samples, geometry):
+def extract(samples, geometry, *, capture_extensions=False):
     """Yield complete images from physically retired snapshot events."""
     pending = {}
     for sample in samples:
@@ -202,13 +204,19 @@ def extract(samples, geometry):
         if result.level_count != len(image.orders):
             raise BadCheckpoint(f"cycle {sample.cycle}: skipped or duplicated row rank")
         if result.last:
+            if result != Result(Kind.SNAPSHOT, level_count=len(image.orders)):
+                raise BadCheckpoint(f"cycle {sample.cycle}: noncanonical snapshot terminal")
             yield Captured(
                 Checkpoint(geometry, bank, tuple(image.orders)), output.tag,
-                output.command_sequence, output.event_sequence, sample.cycle,
+                output.command_sequence, output.event_sequence, sample.cycle, tuple(image.extensions),
             )
             del pending[bank]
         else:
+            if not capture_extensions and (result.refreshed or result.level_total):
+                raise BadCheckpoint(f"cycle {sample.cycle}: paired snapshot requires the OCO archive")
             image.orders.append(ImageOrder.from_result(result))
+            if capture_extensions:
+                image.extensions.append(result)
             image.event_sequence = (image.event_sequence + 1) & geometry.sequence_mask
     if pending:
         raise BadCheckpoint("capture ended in the middle of a snapshot")

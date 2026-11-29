@@ -12,12 +12,13 @@ cover: depth 16
 smtbmc boolector
 
 [script]
-read -formal -sv reserve_order_book.sv formal_reserve_book.sv
+read -formal -sv reserve_order_book_core.sv reserve_order_book.sv formal_reserve_book.sv
 prep -top formal_reserve_book
 memory_map
 opt
 
 [files]
+../reserve_order_book_core.sv
 ../reserve_order_book.sv
 ../reserve_codes.svh
 reserve_properties.svh

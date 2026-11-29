@@ -1,0 +1,28 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 24
+examples: mode cover
+examples: depth 31
+
+[engines]
+safety: smtbmc boolector
+examples: smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_COHORT --top reserve_cohort_checkpoint -G BANKS=2 -G PRICE_LEVELS=2 -G ORDER_SLOTS=1 -G QTY_W=2 -G OWNER_W=2 -G TAG_W=2 -G SEQ_W=2 -G CMD_DEPTH=1 -G EVENT_DEPTH=1 -G ID_W=2 -G REV_W=3 matching_fifo.sv matching_arbiter.sv reserve_order_book_core.sv reserve_matching_core.sv reserve_cohort_checkpoint.sv
+prep -top reserve_cohort_checkpoint
+memory_map
+opt
+
+[files]
+../matching_fifo.sv
+../matching_arbiter.sv
+../reserve_order_book_core.sv
+../reserve_matching_core.sv
+../reserve_cohort_checkpoint.sv
+../reserve_codes.svh

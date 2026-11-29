@@ -237,3 +237,198 @@ waveform: ../scripts/render_vcd_waveform.py
 		--signal 'tb_banked_matching_engine.m_tag=Command tag' \
 		--signal 'tb_banked_matching_engine.m_kind=Event kind' \
 		--signal 'tb_banked_matching_engine.m_last=Terminal event'
+
+CUTOVER_TOP := auction_reserve_cutover
+CUTOVER_TB := tb_auction_reserve_cutover
+CUTOVER_RTL := $(shell cat rtl_cutover.f)
+CUTOVER_NATIVE_RTL := $(sort $(CUTOVER_RTL) $(AUCTION_BANKED_RTL) $(RESERVE_RTL))
+CUTOVER_PROFILES := default wide small
+CUTOVER_TARGETS := $(addprefix test-cutover-,$(CUTOVER_PROFILES))
+CUTOVER_IMAGES := $(addsuffix /native.vvp,$(addprefix $(BUILD)/cutover/,$(CUTOVER_PROFILES)))
+CUTOVER_SEED ?= 79021
+CUTOVER_TRIALS ?= 48
+
+.PHONY: test-cutover $(CUTOVER_TARGETS) lint-cutover synth-cutover formal-cutover waveform-cutover
+test regress: test-cutover
+lint: lint-cutover
+synth: synth-cutover
+
+test-cutover: $(CUTOVER_TARGETS)
+
+$(CUTOVER_IMAGES): $(BUILD)/cutover/%/native.vvp: $(CUTOVER_NATIVE_RTL) $(CUTOVER_TB).sv cutover_verify.py
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(CUTOVER_TB) `$(PYTHON) -B cutover_verify.py parameters --profile $*` \
+		-o $@ $(CUTOVER_NATIVE_RTL) $(CUTOVER_TB).sv
+
+$(CUTOVER_TARGETS): test-cutover-%: $(BUILD)/cutover/%/native.vvp
+	$(PYTHON) -B cutover_verify.py generate $(BUILD)/cutover/$* --profile $* --seed $(CUTOVER_SEED) \
+		--trials $(CUTOVER_TRIALS)
+	$(VVP) $< +vectors=$(BUILD)/cutover/$*/stimulus.txt +trace=$(BUILD)/cutover/$*/native.txt
+	$(PYTHON) -B cutover_verify.py audit $(BUILD)/cutover/$*
+
+lint-cutover:
+	$(VERILATOR) --lint-only -Wall --top-module $(CUTOVER_TOP) -f rtl_cutover.f
+
+synth-cutover:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BUILD)/cutover-synth.log -p 'read_slang --top $(CUTOVER_TOP) $(CUTOVER_RTL); synth -top $(CUTOVER_TOP) -noabc; check -assert; stat'
+
+formal-cutover:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/formal-cutover cutover.sby
+
+waveform-cutover: $(BUILD)/cutover/default/native.vvp
+	$(PYTHON) -B cutover_verify.py generate $(BUILD)/cutover/wave --trials 0
+	$(VVP) $< +vectors=$(BUILD)/cutover/wave/stimulus.txt +trace=$(BUILD)/cutover/wave/native.txt \
+		+wave=$(BUILD)/cutover/wave/cutover.vcd
+	$(PYTHON) -B cutover_verify.py audit $(BUILD)/cutover/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cutover/wave/cutover.vcd docs/cutover_waveform.svg \
+		--start 365 --end 1320 --title 'Scheduled close transfers residuals to the continuous book' \
+		--signal '$(CUTOVER_TB).frozen_banks=Continuous banks fenced' \
+		--signal '$(CUTOVER_TB).schedule_due=Auction cutoff due' \
+		--signal '$(CUTOVER_TB).auction_valid=Auction result valid' \
+		--signal '$(CUTOVER_TB).auction_kind=Auction event kind' \
+		--signal '$(CUTOVER_TB).done_carries=Captured carry rows' \
+		--signal '$(CUTOVER_TB).host_result_valid=Ordinary result valid' \
+		--signal '$(CUTOVER_TB).host_result_ready=Ordinary result ready' \
+		--signal '$(CUTOVER_TB).bridge.operation=Native operation step' \
+		--signal '$(CUTOVER_TB).native_valid=Native command valid' \
+		--signal '$(CUTOVER_TB).done_valid=Cutover verdict valid' \
+		--signal '$(CUTOVER_TB).host_offer=Subsequent order valid' \
+		--signal '$(CUTOVER_TB).host_ready=Subsequent order ready' \
+		--signal '$(CUTOVER_TB).native_maker=Native affected order'
+
+COHORT_TOP := reserve_cohort_checkpoint
+COHORT_TB := tb_reserve_cohort_checkpoint
+COHORT_RTL := $(RESERVE_RTL) reserve_cohort_checkpoint.sv
+COHORT_TOOLS := cohort_checkpoint.py cohort_verify.py
+COHORT_PROFILES := normal small wide
+COHORT_TARGETS := $(addprefix test-cohort-,$(COHORT_PROFILES))
+COHORT_BINARIES := $(addsuffix /native.vvp,$(addprefix $(BUILD)/cohort/,$(COHORT_PROFILES)))
+COHORT_SEED ?= 30813
+COHORT_TRIALS ?= 28
+
+.PHONY: test-cohort $(COHORT_TARGETS) lint-cohort synth-cohort formal-cohort waveform-cohort
+test regress: test-cohort
+lint: lint-cohort
+synth: synth-cohort
+
+test-cohort: $(COHORT_TARGETS)
+	$(PYTHON) -B -m unittest test_cohort_checkpoint
+
+$(COHORT_BINARIES): $(BUILD)/cohort/%/native.vvp: $(COHORT_RTL) $(COHORT_TB).sv $(COHORT_TOOLS) reserve_codes.svh
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(COHORT_TB) `$(PYTHON) -B cohort_verify.py parameters --profile $*` \
+		-o $@ $(COHORT_RTL) $(COHORT_TB).sv
+
+$(COHORT_TARGETS): test-cohort-%: $(BUILD)/cohort/%/native.vvp
+	$(PYTHON) -B cohort_verify.py generate $(BUILD)/cohort/$* --profile $* \
+		--seed $(COHORT_SEED) --trials $(COHORT_TRIALS)
+	$(VVP) $< +vectors=$(BUILD)/cohort/$*/vectors.txt +trace=$(BUILD)/cohort/$*/native.txt
+	$(PYTHON) -B cohort_verify.py audit $(BUILD)/cohort/$* --profile $*
+
+lint-cohort:
+	$(VERILATOR) --lint-only -Wall --top-module $(COHORT_TOP) $(COHORT_RTL)
+
+synth-cohort:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BUILD)/cohort-synth.log -p 'read_slang --top $(COHORT_TOP) $(COHORT_RTL); synth -top $(COHORT_TOP) -noabc; check -assert; stat'
+
+formal-cohort:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/formal-cohort cohort_checkpoint.sby
+
+waveform-cohort: $(BUILD)/cohort/normal/native.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B cohort_verify.py generate $(BUILD)/cohort/wave --trials 0
+	$(VVP) $< +vectors=$(BUILD)/cohort/wave/vectors.txt +trace=$(BUILD)/cohort/wave/native.txt \
+		+wave=$(BUILD)/cohort/wave/matcher.vcd
+	$(PYTHON) -B cohort_verify.py audit $(BUILD)/cohort/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cohort/wave/matcher.vcd docs/cohort_checkpoint_export.svg \
+		--start 355 --end 940 --title 'Common-cut export waits for the prior ordinary receipt' \
+		--signal '$(COHORT_TB).frozen=Selected banks fenced' \
+		--signal '$(COHORT_TB).m_valid=Earlier native receipt valid' \
+		--signal '$(COHORT_TB).m_ready=Earlier native receipt ready' \
+		--signal '$(COHORT_TB).export_valid=Export record valid' \
+		--signal '$(COHORT_TB).export_ready=Export record ready' \
+		--signal '$(COHORT_TB).export_kind=Header, row or seal' \
+		--signal '$(COHORT_TB).export_bank=Record bank' \
+		--signal '$(COHORT_TB).done_valid=Export verdict valid'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cohort/wave/matcher.vcd docs/cohort_checkpoint_restore.svg \
+		--start 1600 --end 2240 --title 'Prepared reserve books publish together on the operator edge' \
+		--signal '$(COHORT_TB).frozen=Selected banks fenced' \
+		--signal '$(COHORT_TB).prepared_banks=Native stages ready' \
+		--signal '$(COHORT_TB).restore_waiting=Operator decision open' \
+		--signal '$(COHORT_TB).m_valid=Peer native receipt valid' \
+		--signal '$(COHORT_TB).decision_valid=Operator offer' \
+		--signal '$(COHORT_TB).atomic_publish=Same-edge publication' \
+		--signal '$(COHORT_TB).live_orders=Packed live order counts' \
+		--signal '$(COHORT_TB).revisions=Packed admission revisions' \
+		--signal '$(COHORT_TB).done_valid=Restore verdict valid'
+
+OCO_BUILD := $(BUILD)/oco
+OCO_PROFILES := default odd tiny narrow
+OCO_TARGETS := $(addprefix oco-case-,$(OCO_PROFILES))
+OCO_SEED ?= 87336
+OCO_COUNT ?= 420
+OCO_TOOLS := reserve_oco_verify.py reserve_oco_model.py oco_checkpoint.py
+
+.PHONY: test-oco $(OCO_TARGETS) lint-oco synth-oco formal-oco waveform-oco
+
+test regress: test-oco
+lint: lint-oco
+synth: synth-oco
+waveform: waveform-oco
+
+$(OCO_BUILD)/%/native.vvp: $(RESERVE_RTL) $(RESERVE_TB).sv $(OCO_TOOLS) reserve_codes.svh rtl_reserve.f reserve_model.py
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(RESERVE_TB) $$( $(PYTHON) -B reserve_oco_verify.py params --profile $* ) \
+		-o $@ -f rtl_reserve.f $(RESERVE_TB).sv
+
+$(OCO_TARGETS): oco-case-%: $(OCO_BUILD)/%/native.vvp
+	$(PYTHON) -B reserve_oco_verify.py run --profile $* --seed $(OCO_SEED) --count $(OCO_COUNT) \
+		--sim $< --vvp "$(VVP)" --build $(OCO_BUILD)/$*
+
+test-oco: $(OCO_TARGETS)
+	$(PYTHON) -B -m unittest test_oco_checkpoint
+
+lint-oco:
+	$(VERILATOR) --lint-only -Wall -I. --top-module reserve_matching_engine -GENABLE_OCO=1 -f rtl_reserve.f
+	$(VERILATOR) --lint-only -Wall -I. --top-module reserve_matching_engine -GENABLE_OCO=1 \
+		-GBANKS=1 -GPRICE_LEVELS=1 -GORDER_SLOTS=2 -GQTY_W=1 -GCMD_DEPTH=1 -GEVENT_DEPTH=1 -f rtl_reserve.f
+
+synth-oco:
+	mkdir -p $(OCO_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(OCO_BUILD)/synth.log \
+		-p 'read_slang -I. --top reserve_matching_engine -G ENABLE_OCO=1 $(RESERVE_RTL); synth -top reserve_matching_engine -noabc; check -assert; stat'
+
+formal-oco:
+	mkdir -p $(OCO_BUILD)
+	cd formal && $(SBY) -f --prefix "$(abspath $(OCO_BUILD)/formal)" oco.sby
+
+waveform-oco: $(OCO_BUILD)/default/native.vvp
+	$(PYTHON) -B reserve_oco_verify.py run --sim $< --vvp "$(VVP)" --build $(OCO_BUILD)/wave --wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OCO_BUILD)/wave/native.vcd docs/oco_execution.svg \
+		--start 375 --end 575 --title 'A native fill retires its OCO companion before execution continues' \
+		--signal '$(RESERVE_TB).m_valid=Event Valid' \
+		--signal '$(RESERVE_TB).m_ready=Event Ready' \
+		--signal '$(RESERVE_TB).m_bank=Event Bank' \
+		--signal '$(RESERVE_TB).m_kind=Event Kind' \
+		--signal '$(RESERVE_TB).m_reason=Reason or Pair Action' \
+		--signal '$(RESERVE_TB).m_maker=Maker or Removed ID' \
+		--signal '$(RESERVE_TB).m_quantity=Executed or Cancelled Quantity' \
+		--signal '$(RESERVE_TB).m_last=Terminal' \
+		--signal '$(RESERVE_TB).bank_zero_live=Book Live Mask' \
+		--signal '$(RESERVE_TB).bank_zero_paired=Paired Mask' \
+		--signal '$(RESERVE_TB).bank_zero_oco_pending=Peer Report Pending'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OCO_BUILD)/wave/restore.vcd docs/oco_restore.svg \
+		--start 55 --end 265 --title 'Native import publishes rows and OCO membership together' \
+		--signal '$(RESERVE_TB).m_valid=Event Valid' \
+		--signal '$(RESERVE_TB).m_bank=Target Bank' \
+		--signal '$(RESERVE_TB).m_tag=Command Tag' \
+		--signal '$(RESERVE_TB).m_kind=Event Kind' \
+		--signal '$(RESERVE_TB).m_reason=Pair Action' \
+		--signal '$(RESERVE_TB).m_maker=Maker or Removed ID' \
+		--signal '$(RESERVE_TB).m_event_count=Rank Count or Peer ID' \
+		--signal '$(RESERVE_TB).m_refresh=Refresh or Pair Marker' \
+		--signal '$(RESERVE_TB).last_bank_live=Live Order Mask' \
+		--signal '$(RESERVE_TB).last_bank_paired=Live Pair Mask'

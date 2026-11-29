@@ -35,6 +35,11 @@ module matching_arbiter #(
         end
         m_valid = !rst && picked;
         m_payload = picked ? s_payload[int'(selected)*WIDTH+:WIDTH] : '0;
+    end
+
+    // Return credit separately from payload selection. This allows a consumer
+    // to choose ready using the selected payload without a dependency cycle.
+    always_comb begin
         s_ready = '0;
         if (m_valid && m_ready)
             s_ready[selected] = 1'b1;

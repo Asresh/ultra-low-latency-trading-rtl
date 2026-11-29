@@ -6,6 +6,8 @@ The project also includes a [reserve-order and checkpoint engine](docs/reserve_m
 
 The reserve top also supports [owner-scoped order management](docs/order_management.md), including atomic post-only replace, read-only withdrawal preview, and mass cancel.
 
+Opt-in [native one-cancels-other pairs](docs/oco_orders.md) retire the linked companion on the first maker fill, account for exclusive pair liquidity in FOK, and preserve the association through checked native restore.
+
 The [call-auction engine](docs/call_auction.md) handles collared opening and reopening crosses. Its checked handoff transfers eligible auction residuals into a continuous reserve book through a verified checkpoint.
 
 The [banked auction scheduler](docs/scheduled_auction.md) arms one deadline for a cohort of instruments, seals admission at the same clock tick across that cohort, and closes each book behind its accepted orders. The [cycle-checked waveform](docs/cohort_waveform.svg) shows independent clearing results under shared event backpressure.
@@ -21,6 +23,10 @@ The [banked auction scheduler](docs/scheduled_auction.md) arms one deadline for 
 | First event for an unloaded legal instrument | 3 cycles from accepted command |
 | Peak lane commit rate while matching | 1 event/cycle per bank |
 | Shared output rate with three balanced query streams | 1 event/cycle in simulation |
+
+The optional native cutover connects a scheduled close directly to the reserve matcher. It fences the selected continuous bank, transfers verified carry rows into an empty destination and resumes matching after a native commit. [On-chip handoff, failure handling and verified waveform](docs/native_auction_cutover.md)
+
+The optional cohort checkpoint captures several continuous books at a common cut and restores their original order ranks and reserve metadata on one edge. Destination admission revisions protect deliberate replacement while neighboring banks keep matching. [Cohort protocol, recoverable image and verified waveforms](docs/cohort_checkpoint.md)
 
 ## Hardware architecture
 

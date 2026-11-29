@@ -1,4 +1,6 @@
 matching_fifo.sv
 matching_arbiter.sv
+reserve_order_book_core.sv
 reserve_order_book.sv
+reserve_matching_core.sv
 reserve_matching_engine.sv

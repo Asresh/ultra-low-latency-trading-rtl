@@ -11,7 +11,8 @@ module tb_reserve_matching_engine #(
     parameter integer TAG_W = 16,
     parameter integer SEQ_W = 8,
     parameter integer CMD_DEPTH = 4,
-    parameter integer EVENT_DEPTH = 4
+    parameter integer EVENT_DEPTH = 4,
+    parameter bit ENABLE_OCO = 1'b0
 );
     localparam integer BW = $clog2(BANKS + 1);
     localparam integer PW = $clog2(PRICE_LEVELS + 1);
@@ -38,13 +39,42 @@ module tb_reserve_matching_engine #(
     wire [IW-1:0] m_maker = m_result[RW-7-:IW];
     wire [QTY_W-1:0] m_quantity = m_result[RW-7-IW-PW-:QTY_W];
     wire m_refresh = m_result[4+IW+2*SW];
+    wire [3:0] m_reason = m_result[3:0];
+    wire [ORDER_SLOTS-1:0] bank_zero_live = dut.engine.banks[0].book.live;
+    wire [ORDER_SLOTS-1:0] bank_zero_paired = dut.engine.banks[0].book.paired;
+    wire [ORDER_SLOTS-1:0] last_bank_live = dut.engine.banks[BANKS-1].book.live;
+    wire [ORDER_SLOTS-1:0] last_bank_paired = dut.engine.banks[BANKS-1].book.paired;
+    wire bank_zero_oco_pending = dut.engine.banks[0].book.oco_pending;
     wire [IW-1:0] m_event_count = m_result[4+:IW];
 
     reserve_matching_engine #(
         .BANKS(BANKS), .PRICE_LEVELS(PRICE_LEVELS), .ORDER_SLOTS(ORDER_SLOTS),
         .QTY_W(QTY_W), .OWNER_W(OWNER_W), .TAG_W(TAG_W), .SEQ_W(SEQ_W),
-        .CMD_DEPTH(CMD_DEPTH), .EVENT_DEPTH(EVENT_DEPTH)
+        .CMD_DEPTH(CMD_DEPTH), .EVENT_DEPTH(EVENT_DEPTH), .ENABLE_OCO(ENABLE_OCO)
     ) dut (.*);
+
+    if (ENABLE_OCO) begin : g_oco_checks
+        for (genvar bank=0; bank<BANKS; bank++) begin : g_bank
+            logic was_triggered=0;
+            logic [IW-1:0] removed;
+            logic [IW-1:0] before_count;
+            logic full_fill;
+            always @(posedge clk) begin
+                if (!rst && was_triggered) begin
+                    if (!dut.engine.banks[bank].book.oco_pending ||
+                        dut.engine.banks[bank].book.live[removed] ||
+                        dut.engine.banks[bank].book.paired[removed] ||
+                        dut.engine.banks[bank].book.live_count !== before_count-1'b1-IW'(full_fill))
+                        $fatal(1,"bank %0d did not remove OCO peer on the native fill edge",bank);
+                end
+                was_triggered = !rst && dut.engine.banks[bank].book.m_valid &&
+                                dut.engine.banks[bank].book.m_ready && dut.engine.banks[bank].book.triggered;
+                removed = IW'(dut.engine.banks[bank].book.dropped_peer);
+                before_count = dut.engine.banks[bank].book.live_count;
+                full_fill = dut.engine.banks[bank].book.retire_order;
+            end
+        end
+    end
 
     integer inputs, trace, action, fields;
     integer cycles = 0, hold_cycles = 0, idle_cycles = 2, tail_cycles = 0;
@@ -56,7 +86,7 @@ module tb_reserve_matching_engine #(
         $fdisplay(trace, "%0d %b %b %b %b %b %h %h %h %h %h %h %h %h %h %h",
             cycles, rst, s_valid, s_ready, m_valid, m_ready, s_bank, s_tag, s_command,
             m_bank, m_tag, m_command_sequence, m_event_sequence, m_order_id,
-            m_result, dut.lane_valid);
+            m_result, dut.engine.lane_valid);
         cycles <= cycles + 1;
     end
 

@@ -271,3 +271,65 @@ calendar-waveform: build/calendar-main.vvp
 		--signal '$(CALENDAR_TB).claim_valid=Claim attempt' \
 		--signal '$(CALENDAR_TB).claim_fire=Transmit handoff' \
 		--signal '$(CALENDAR_TB).claim_m_status=Claim status'
+
+PROFILE_BUILD := build/profile
+PROFILE_TOP := transactional_rate_limiter
+PROFILE_TB := tb_$(PROFILE_TOP)
+PROFILE_RTL := $(shell cat rtl_profile.f)
+PROFILE_CASES := profile-main profile-narrow
+.PHONY: test-profile lint-profile synth-profile formal-profile waveform-profile $(PROFILE_CASES)
+test: test-profile
+lint: lint-profile
+synth: synth-profile
+formal: formal-profile
+waveform: waveform-profile
+
+define profile_case
+$(PROFILE_BUILD)/$(1).vvp: $(PROFILE_TB).sv $(PROFILE_RTL) rtl_profile.f
+	mkdir -p $(PROFILE_BUILD)
+	$(IVERILOG) -g2012 -s $(PROFILE_TB) -P$(PROFILE_TB).TOKEN_W=$(2) \
+		-P$(PROFILE_TB).EPOCH_W=$(3) -P$(PROFILE_TB).TXN_W=$(4) -o $$@ -f rtl_profile.f $$<
+
+profile-$(1): $(PROFILE_BUILD)/$(1).vvp
+	$(PYTHON) -B transactional_limiter_vectors.py $(PROFILE_BUILD)/$(1).txt \
+		--tokens $(2) --epochs $(3) --owners $(4) --seed $(5)
+	$(VVP) $$< +vectors=$(PROFILE_BUILD)/$(1).txt
+endef
+$(eval $(call profile_case,main,8,4,6,12342))
+$(eval $(call profile_case,narrow,6,3,4,12258))
+
+test-profile: $(PROFILE_CASES)
+
+lint-profile:
+	$(VERILATOR) --lint-only -Wall --top-module $(PROFILE_TOP) -f rtl_profile.f
+	$(VERILATOR) --lint-only -Wall --top-module $(PROFILE_TOP) -GGROUPS=1 -GSESSIONS=1 -f rtl_profile.f
+
+synth-profile:
+	mkdir -p $(PROFILE_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(PROFILE_BUILD)/synth.log -p 'read_slang --top $(PROFILE_TOP) $(PROFILE_RTL); synth -top $(PROFILE_TOP) -noabc; check -assert; stat'
+
+formal-profile:
+	mkdir -p $(PROFILE_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(PROFILE_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_ATOMIC_PROFILES --top $(PROFILE_TOP) -G GROUPS=1 -G SESSIONS=1 -G TICK_W=4 -G TOKEN_W=3 -G EPOCH_W=2 -G TXN_W=2 -G DATA_W=4 $(PROFILE_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 13 -set-assumes -prove-asserts -verify'
+
+waveform-profile: $(PROFILE_BUILD)/main.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B transactional_limiter_vectors.py $(PROFILE_BUILD)/wave.txt --seed 12342
+	$(VVP) $< +vectors=$(PROFILE_BUILD)/wave.txt +wave=$(PROFILE_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(PROFILE_BUILD)/native.vcd atomic-profile-debt-waveform.svg \
+		--start 115 --end 258 --title 'Day 12 · Live profile shrink preserves 17 units of shared debt' \
+		--signal '$(PROFILE_TB).active_epoch=Active profile epoch' \
+		--signal '$(PROFILE_TB).tx_epoch=Held message epoch' \
+		--signal '$(PROFILE_TB).tx_valid=Egress word valid' \
+		--signal '$(PROFILE_TB).tx_ready=Egress sink ready' \
+		--signal '$(PROFILE_TB).port_debt_before=Port debt before offer' \
+		--signal '$(PROFILE_TB).port_debt_after=Port debt after offer' \
+		--signal '$(PROFILE_TB).a_status=Current audit status'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(PROFILE_BUILD)/native.vcd atomic-profile-rollback-waveform.svg \
+		--start 255 --end 536 --title 'Day 12 · Failed profile transactions preserve the active epoch and unpaid debt' \
+		--signal '$(PROFILE_TB).ctl_op=Control operation' \
+		--signal '$(PROFILE_TB).ctl_m_status=Control receipt status' \
+		--signal '$(PROFILE_TB).transaction_poisoned=Poisoned staging image' \
+		--signal '$(PROFILE_TB).active_epoch=Active profile epoch' \
+		--signal '$(PROFILE_TB).now_tick=Absolute admission tick' \
+		--signal '$(PROFILE_TB).port_debt_before=Port debt before offer' \
+		--signal '$(PROFILE_TB).a_status=Current audit status'

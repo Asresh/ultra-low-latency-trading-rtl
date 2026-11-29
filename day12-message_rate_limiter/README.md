@@ -20,6 +20,11 @@ against every overlapping shared and session window. A matching permit can
 commit only on its assigned transmit edge. The guide includes a practical
 batch-admission example and its measured waveform.
 
+The [live hierarchy profile gate](atomic-profiles.md) commits port, group,
+and session policy together while retaining outstanding debt. Its [checked
+debt trace](atomic-profile-debt-waveform.svg) shows a shrinking limit and
+an already admitted peer payload holding its previous epoch.
+
 ## Work through one bucket
 
 Set capacity to four tokens and refill to one token per tick. Configuring the bucket starts it full.

@@ -78,7 +78,9 @@ module market_state_quote_engine #(
     output wire [BANKS-1:0] o_eligible,
     output wire [BANKS-1:0] o_up_pressure,
     output wire [BANKS-1:0] o_down_pressure,
-    output wire [BANKS*EPOCH_W-1:0] o_epoch
+    output wire [BANKS*EPOCH_W-1:0] o_epoch,
+    output wire o_feed_commit,
+    output wire [EPOCH_W-1:0] o_feed_epoch
 );
     localparam integer BANK_ADDR_W = (BANKS > 1) ? $clog2(BANKS) : 1;
     localparam integer QUOTE_KEY_W = 1+EPOCH_W+2*PRICE_W+QTY_W;
@@ -91,11 +93,15 @@ module market_state_quote_engine #(
     wire [RESP_W-1:0] response_by_bank [0:BANKS-1];
     wire [BANKS*QUOTE_KEY_W-1:0] desired;
     wire [BANKS*3-1:0] reasons;
+    wire [BANKS-1:0] feed_commit_by_bank;
+    wire [EPOCH_W-1:0] feed_epoch_by_bank [0:BANKS-1];
     wire exists = s_instrument < BANK_W'(BANKS);
 
     assign s_ready = !rst && (!response_full || r_ready);
     assign r_valid = response_full && !rst;
     wire consume = s_valid && s_ready;
+    assign o_feed_commit = |feed_commit_by_bank;
+    assign o_feed_epoch = o_feed_commit ? feed_epoch_by_bank[BANK_ADDR_W'(s_instrument)] : '0;
 
     assign {r_instrument, r_op, r_seq, r_id, r_tag, r_status, r_mode, r_next_seq, r_epoch,
             r_present, r_side, r_price, r_qty, r_count, r_stat, r_bid_present, r_ask_present,
@@ -121,6 +127,9 @@ module market_state_quote_engine #(
         wire report_bbo = s_op == `MOP_BBO;
 
         assign o_epoch[bank*EPOCH_W+:EPOCH_W] = epoch;
+        assign feed_commit_by_bank[bank] = consume && s_instrument == BANK_W'(bank) &&
+                                           s_op <= `MOP_SNAP_END && status == `ME_OK;
+        assign feed_epoch_by_bank[bank] = response_epoch;
         assign response_by_bank[bank] = {
             status, mode, expected, response_epoch, present, side, price, qty, count, stat,
             (report_bbo && bid_present), (report_bbo && ask_present),

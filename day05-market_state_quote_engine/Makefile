@@ -250,3 +250,59 @@ self-match-waveform: $(BUILD)/self-match-4.vvp
 		--signal '$(SELF_MATCH_TB).m_ready=Receipt ready' --signal '$(SELF_MATCH_TB).m_status=Admission status' \
 		--signal '$(SELF_MATCH_TB).m_blocker_confirmed=Confirmed blocker' --signal '$(SELF_MATCH_TB).e_valid=Venue evidence' \
 		--signal '$(SELF_MATCH_TB).e_op=Evidence operation' --signal '$(SELF_MATCH_TB).confirmed_slots=Confirmed slots'
+
+QUEUE_RTL := market_queue_position.sv
+QUEUE_TB := tb_market_queue_position
+QUEUE_PROFILES := queue-main queue-solo queue-wide
+.PHONY: queue-test queue-lint queue-synth queue-formal queue-waveform $(QUEUE_PROFILES)
+
+test regress: queue-test
+lint: queue-lint
+synth: queue-synth
+formal: queue-formal
+waveform: queue-waveform
+
+define queue_case
+$(BUILD)/queue-$(1).vvp: $(QUEUE_RTL) $(QUEUE_TB).sv market_codes.svh
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -I. -s $(QUEUE_TB) -P$(QUEUE_TB).BANKS=$(2) -P$(QUEUE_TB).SLOTS=$(3) \
+		-o $$@ $$(filter %.sv,$$^)
+
+queue-$(1): $(BUILD)/queue-$(1).vvp
+	$(PYTHON) -B queue_position_vectors.py $(BUILD)/queue-$(1).txt --banks $(2) --slots $(3) --seed $(4)
+	$(VVP) $$< +vectors=$(BUILD)/queue-$(1).txt
+endef
+
+$(eval $(call queue_case,main,2,5,50488))
+$(eval $(call queue_case,solo,1,1,50302))
+$(eval $(call queue_case,wide,3,7,50620))
+
+$(BUILD)/queue-native.vvp: tb_market_queue_native.sv $(QUEUE_RTL) $(RTL) market_codes.svh rtl.f
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -I. -s tb_market_queue_native -o $@ -f rtl.f $(QUEUE_RTL) tb_market_queue_native.sv
+
+queue-test: $(QUEUE_PROFILES) $(BUILD)/queue-native.vvp
+	$(VVP) $(BUILD)/queue-native.vvp
+
+queue-lint:
+	$(VERILATOR) --lint-only -Wall --top-module market_queue_position $(QUEUE_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module market_queue_position -GBANKS=1 -GSLOTS=1 $(QUEUE_RTL)
+
+queue-synth:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/queue-synth.log -p 'read_slang --top market_queue_position $(QUEUE_RTL); synth -top market_queue_position -noabc; check -assert; stat'
+
+queue-formal:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix "$(abspath $(BUILD)/queue-formal)" queue_position.sby
+
+queue-waveform: $(BUILD)/queue-main.vvp
+	$(PYTHON) -B queue_position_vectors.py $(BUILD)/queue-wave.txt --cycles 0
+	$(VVP) $< +vectors=$(BUILD)/queue-wave.txt +wave=$(BUILD)/queue-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/queue-wave.vcd queue-position.svg \
+		--start 23 --end 100 --title 'Price-time queue depth separates old snapshot uncertainty and live attribution' \
+		--signal '$(QUEUE_TB).clk=Clock' --signal '$(QUEUE_TB).x_valid=Committed feed event' \
+		--signal '$(QUEUE_TB).x_op=Feed operation' --signal '$(QUEUE_TB).q_valid=Query offered' \
+		--signal '$(QUEUE_TB).m_valid=Snapshot valid' --signal '$(QUEUE_TB).m_ready=Snapshot ready' \
+		--signal '$(QUEUE_TB).ahead_min=Known ahead' --signal '$(QUEUE_TB).ahead_max=Possible ahead' \
+		--signal '$(QUEUE_TB).trade_max=Executed ahead upper' --signal '$(QUEUE_TB).cancel_max=Canceled ahead upper'

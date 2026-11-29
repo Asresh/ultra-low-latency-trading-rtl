@@ -66,6 +66,8 @@ module tb_market_state_quote_engine #(
     wire [2:0] q_reason;
     wire [BANKS-1:0] o_live, o_eligible, o_up_pressure, o_down_pressure;
     wire [BANKS*EPOCH_W-1:0] o_epoch;
+    wire o_feed_commit;
+    wire [EPOCH_W-1:0] o_feed_epoch;
 
     market_state_quote_engine #(
         .BANKS(BANKS), .LEVELS(LEVELS), .SLOTS(SLOTS), .QTY_W(QTY_W),

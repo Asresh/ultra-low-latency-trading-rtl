@@ -370,3 +370,73 @@ waveform-observation: $(OBS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
 		--signal '$(OBS_NATIVE).stale=Stale observation count' \
 		--signal '$(OBS_NATIVE).m_first=Trace header valid' \
 		--signal '$(OBS_NATIVE).displayed_reason=Header closure reason'
+
+BOUNDS_BUILD := $(BUILD)/bounds
+BOUNDS_TOP := latency_receipt_bounds
+BOUNDS_TB := tb_$(BOUNDS_TOP)
+BOUNDS_NATIVE := tb_latency_receipt_native
+BOUNDS_CASES := bounds-1 bounds-2 bounds-3
+.PHONY: test-bounds lint-bounds synth-bounds formal-bounds waveform-bounds $(BOUNDS_CASES)
+test: test-bounds
+lint: lint-bounds
+synth: synth-bounds
+formal: formal-bounds
+waveform: waveform-bounds
+
+$(BOUNDS_BUILD)/model-%.vvp: $(BOUNDS_TOP).sv $(BOUNDS_TB).sv
+	mkdir -p $(BOUNDS_BUILD)
+	$(IVERILOG) -g2012 -s $(BOUNDS_TB) -P$(BOUNDS_TB).ADDRESS_W=$* -o $@ $^
+
+$(BOUNDS_CASES): bounds-%: $(BOUNDS_BUILD)/model-%.vvp
+	$(PYTHON) -B receipt_bounds_vectors.py $(BOUNDS_BUILD)/vectors-$*.txt --address $* --seed $$((6138+$*))
+	$(VVP) $< +vectors=$(BOUNDS_BUILD)/vectors-$*.txt
+
+$(BOUNDS_BUILD)/native.vvp: $(BOUNDS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(BOUNDS_BUILD)
+	$(IVERILOG) -g2012 -s $(BOUNDS_NATIVE) -o $@ -f rtl.f $<
+
+$(BOUNDS_BUILD)/native-reverse.vvp: $(BOUNDS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(BOUNDS_BUILD)
+	$(IVERILOG) -g2012 -s $(BOUNDS_NATIVE) -P$(BOUNDS_NATIVE).HALF0=13 -P$(BOUNDS_NATIVE).HALF1=2 \
+		-P$(BOUNDS_NATIVE).HALF2=9 -o $@ -f rtl.f $<
+
+test-bounds: $(BOUNDS_CASES) $(BOUNDS_BUILD)/native.vvp $(BOUNDS_BUILD)/native-reverse.vvp
+	$(PYTHON) -B -m unittest test_receipt_bounds_audit
+	$(VVP) $(BOUNDS_BUILD)/native.vvp +capture=$(BOUNDS_BUILD)/native.txt
+	$(PYTHON) -B receipt_bounds_audit.py $(BOUNDS_BUILD)/native.txt --native-fixture > $(BOUNDS_BUILD)/native.jsonl
+	$(VVP) $(BOUNDS_BUILD)/native-reverse.vvp +capture=$(BOUNDS_BUILD)/native-reverse.txt
+	$(PYTHON) -B receipt_bounds_audit.py $(BOUNDS_BUILD)/native-reverse.txt --native-fixture > $(BOUNDS_BUILD)/native-reverse.jsonl
+
+lint-bounds:
+	$(VERILATOR) --lint-only -Wall --top-module $(BOUNDS_TOP) $(BOUNDS_TOP).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(BOUNDS_TOP) -GADDRESS_W=1 $(BOUNDS_TOP).sv
+
+synth-bounds:
+	mkdir -p $(BOUNDS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BOUNDS_BUILD)/synth.log -p 'read_slang --top $(BOUNDS_TOP) $(BOUNDS_TOP).sv; synth -top $(BOUNDS_TOP) -noabc; check -assert; stat'
+
+formal-bounds:
+	mkdir -p $(BOUNDS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BOUNDS_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_RECEIPT_BOUNDS --top $(BOUNDS_TOP) -G ADDRESS_W=1 -G MAX_EVIDENCE_AGE=15 $(BOUNDS_TOP).sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+
+waveform-bounds: $(BOUNDS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
+	$(VVP) $< +wave=$(BOUNDS_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BOUNDS_BUILD)/native.vcd receipt-deadline-waveform.svg \
+		--start 420 --end 995 --title 'Day 06 · Native CDC receipt bounds separate three deadline decisions' \
+		--signal '$(BOUNDS_NATIVE).m_valid=Bound result valid' \
+		--signal '$(BOUNDS_NATIVE).report_tag=Native tag' \
+		--signal '$(BOUNDS_NATIVE).sampled_duration=Sampled duration ticks' \
+		--signal '$(BOUNDS_NATIVE).m_lower=Signed lower bound' \
+		--signal '$(BOUNDS_NATIVE).m_upper=Signed upper bound' \
+		--signal '$(BOUNDS_NATIVE).m_deadline=Configured deadline' \
+		--signal '$(BOUNDS_NATIVE).m_status=Deadline disposition'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BOUNDS_BUILD)/native.vcd receipt-evidence-waveform.svg \
+		--start 1325 --end 1910 --title 'Day 06 · Missing and blocked evidence remain explicit across a flush' \
+		--signal '$(BOUNDS_NATIVE).m_valid=Bound result valid' \
+		--signal '$(BOUNDS_NATIVE).m_ready=Diagnostic sink ready' \
+		--signal '$(BOUNDS_NATIVE).report_tag=Held tag' \
+		--signal '$(BOUNDS_NATIVE).m_found=Stop and start evidence mask' \
+		--signal '$(BOUNDS_NATIVE).m_status=Deadline disposition' \
+		--signal '$(BOUNDS_NATIVE).event_epoch=Native current epoch' \
+		--signal '$(BOUNDS_NATIVE).m_epoch=Held report epoch' \
+		--signal '$(BOUNDS_NATIVE).lost=Lost diagnostic reports'

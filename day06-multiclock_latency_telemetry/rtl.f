@@ -16,3 +16,4 @@ latency_deadline_monitor.sv
 latency_exact_window.sv
 latency_operation_attribution.sv
 latency_observation_capture.sv
+latency_receipt_bounds.sv

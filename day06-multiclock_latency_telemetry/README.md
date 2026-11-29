@@ -6,6 +6,8 @@ The design is intended for offline capture, FPGA bring-up, and analysis of a tra
 
 The [raw observation flight recorder](observation-capture.md) traces selected probe, stage and tag context before correlation. Its [overrun trace](observation-overrun-waveform.svg) shows native traffic continuing while both diagnostic banks are held, and its [epoch trace](observation-fence-waveform.svg) shows an old FIFO record crossing an actual software flush.
 
+The [endpoint receipt bounds](receipt-bounds.md) combine those raw observations with native MATCH reports to distinguish on-time, late and unresolved deadlines under clock-domain sampling uncertainty. Its [deadline trace](receipt-deadline-waveform.svg) shows real sampled durations alongside the conservative bounds.
+
 ## Datapath
 
 ```mermaid

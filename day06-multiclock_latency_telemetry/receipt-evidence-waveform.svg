@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="512" viewBox="0 0 1160 512" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Day 06 · Missing and blocked evidence remain explicit across a flush</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Day 06 · Missing and blocked evidence remain explicit across a flush</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Bound result valid</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Diagnostic sink ready</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Held tag</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Stop and start evidence…</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Deadline disposition</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Native current epoch</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Held report epoch</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Lost diagnostic reports</text>
+<path class="ruler" d="M218.00 80V426"/>
+<text x="218.00" y="450.00" class="axis" text-anchor="middle">1325</text>
+<path class="ruler" d="M334.54 80V426"/>
+<text x="334.54" y="450.00" class="axis" text-anchor="middle">1400</text>
+<path class="ruler" d="M489.92 80V426"/>
+<text x="489.92" y="450.00" class="axis" text-anchor="middle">1500</text>
+<path class="ruler" d="M645.31 80V426"/>
+<text x="645.31" y="450.00" class="axis" text-anchor="middle">1600</text>
+<path class="ruler" d="M800.69 80V426"/>
+<text x="800.69" y="450.00" class="axis" text-anchor="middle">1700</text>
+<path class="ruler" d="M956.08 80V426"/>
+<text x="956.08" y="450.00" class="axis" text-anchor="middle">1800</text>
+<path class="ruler" d="M1127.00 80V426"/>
+<text x="1127.00" y="450.00" class="axis" text-anchor="middle">1910</text>
+<path class="trace" d="M218.00 111.00H264.62"/>
+<path class="edge" d="M264.62 111.00V89.00"/>
+<path class="trace" d="M264.62 89.00H280.15"/>
+<path class="edge" d="M280.15 89.00V111.00"/>
+<path class="trace" d="M280.15 111.00H637.54"/>
+<path class="edge" d="M637.54 111.00V89.00"/>
+<path class="trace" d="M637.54 89.00H1103.69"/>
+<path class="edge" d="M1103.69 89.00V111.00"/>
+<path class="trace" d="M1103.69 111.00H1127.00"/>
+<path class="trace" d="M218.00 154.00H272.38"/>
+<path class="edge" d="M272.38 154.00V132.00"/>
+<path class="trace" d="M272.38 132.00H287.92"/>
+<path class="edge" d="M287.92 132.00V154.00"/>
+<path class="trace" d="M287.92 154.00H1095.92"/>
+<path class="edge" d="M1095.92 154.00V132.00"/>
+<path class="trace" d="M1095.92 132.00H1111.46"/>
+<path class="edge" d="M1111.46 132.00V154.00"/>
+<path class="trace" d="M1111.46 154.00H1127.00"/>
+<path class="bus" d="M218.00 186.00L223.00 174.00H259.62L264.62 186.00L259.62 198.00H223.00Z"/>
+<text x="241.31" y="190.00" class="value" text-anchor="middle">0x12</text>
+<path class="bus" d="M264.62 186.00L269.62 174.00H632.54L637.54 186.00L632.54 198.00H269.62Z"/>
+<text x="451.08" y="190.00" class="value" text-anchor="middle">0x13</text>
+<path class="bus" d="M637.54 186.00L642.54 174.00H1122.00L1127.00 186.00L1122.00 198.00H642.54Z"/>
+<text x="882.27" y="190.00" class="value" text-anchor="middle">0x14</text>
+<path class="bus" d="M218.00 229.00L223.00 217.00H259.62L264.62 229.00L259.62 241.00H223.00Z"/>
+<text x="241.31" y="233.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M264.62 229.00L269.62 217.00H632.54L637.54 229.00L632.54 241.00H269.62Z"/>
+<text x="451.08" y="233.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M637.54 229.00L642.54 217.00H1122.00L1127.00 229.00L1122.00 241.00H642.54Z"/>
+<text x="882.27" y="233.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M218.00 272.00L223.00 260.00H259.62L264.62 272.00L259.62 284.00H223.00Z"/>
+<text x="241.31" y="276.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M264.62 272.00L269.62 260.00H632.54L637.54 272.00L632.54 284.00H269.62Z"/>
+<text x="451.08" y="276.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M637.54 272.00L642.54 260.00H1122.00L1127.00 272.00L1122.00 284.00H642.54Z"/>
+<text x="882.27" y="276.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M218.00 315.00L223.00 303.00H1052.08L1057.08 315.00L1052.08 327.00H223.00Z"/>
+<text x="637.54" y="319.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M1057.08 315.00L1062.08 303.00H1122.00L1127.00 315.00L1122.00 327.00H1062.08Z"/>
+<text x="1092.04" y="319.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M218.00 358.00L223.00 346.00H1122.00L1127.00 358.00L1122.00 370.00H223.00Z"/>
+<text x="672.50" y="362.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M218.00 401.00L223.00 389.00H1005.46L1010.46 401.00L1005.46 413.00H223.00Z"/>
+<text x="614.23" y="405.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M1010.46 401.00L1015.46 389.00H1122.00L1127.00 401.00L1122.00 413.00H1015.46Z"/>
+<text x="1068.73" y="405.00" class="value" text-anchor="middle">0x1</text>
+<text x="1127.00" y="476.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

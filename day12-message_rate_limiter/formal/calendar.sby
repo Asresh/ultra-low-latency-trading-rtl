@@ -1,0 +1,25 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 16
+examples: mode cover
+examples: depth 16
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_CALENDAR --top scheduled_quota_ledger -G SESSIONS=1 -G TICKETS=2 -G SPAN_LOG=1 -G COST_W=3 -G TICK_W=4 -G GEN_W=2 -G POLICY_W=2 quota_calendar_peak.sv scheduled_quota_ledger.sv
+prep -top scheduled_quota_ledger
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../quota_calendar_peak.sv
+../scheduled_quota_ledger.sv

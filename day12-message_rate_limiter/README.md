@@ -15,6 +15,11 @@ the first feasible retry tick under the current policy.
 The [staged burst wrapper](quota-bursts.md) checks the combined cost
 of a group with one native admission before forwarding its payloads.
 
+The [scheduled quota ledger](quota-calendar.md) reserves exact future capacity
+against every overlapping shared and session window. A matching permit can
+commit only on its assigned transmit edge. The guide includes a practical
+batch-admission example and its measured waveform.
+
 ## Work through one bucket
 
 Set capacity to four tokens and refill to one token per tick. Configuring the bucket starts it full.

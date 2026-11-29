@@ -215,3 +215,59 @@ waveform-burst: build/quota-burst-main.vvp build/quota-burst-main.hex
 		--signal '$(BURST_TB).m_valid=Authorized payload' --signal '$(BURST_TB).m_ready=Payload ready' \
 		--signal '$(BURST_TB).done_status=Group verdict' --signal '$(BURST_TB).done_valid=Held report' \
 		--signal '$(BURST_TB).done_epoch=Charged policy epoch' --signal '$(BURST_TB).done_total_cost=Aggregate cost'
+
+CALENDAR := scheduled_quota_ledger
+CALENDAR_TB := tb_scheduled_quota_ledger
+CALENDAR_RTL := quota_calendar_peak.sv $(CALENDAR).sv
+CALENDAR_CASES := calendar-main calendar-private calendar-long
+CALENDAR_SEED ?= 36919
+CALENDAR_CYCLES ?= 1800
+
+.PHONY: test-calendar lint-calendar synth-calendar formal-calendar calendar-waveform $(CALENDAR_CASES)
+test: test-calendar
+lint: lint-calendar
+synth: synth-calendar
+formal: formal-calendar
+waveform: calendar-waveform
+
+test-calendar: $(CALENDAR_CASES)
+
+define calendar_case
+build/calendar-$(1).vvp: $(CALENDAR_RTL) $(CALENDAR_TB).sv | build
+	$(IVERILOG) -g2012 -Wall -s $(CALENDAR_TB) -P$(CALENDAR_TB).SESSIONS=$(2) \
+		-P$(CALENDAR_TB).TICKETS=$(3) -P$(CALENDAR_TB).SPAN_LOG=$(4) -o $$@ $$^
+
+calendar-$(1): build/calendar-$(1).vvp
+	$(PYTHON) -B calendar_quota_vectors.py build/calendar-$(1).hex --sessions $(2) --tickets $(3) \
+		--span $(5) --seed $(CALENDAR_SEED) --cycles $(CALENDAR_CYCLES)
+	$(VVP) $$< +vectors=build/calendar-$(1).hex
+endef
+
+$(eval $(call calendar_case,main,3,6,2,4))
+$(eval $(call calendar_case,private,1,2,2,4))
+$(eval $(call calendar_case,long,2,5,3,8))
+
+lint-calendar:
+	$(VERILATOR) --lint-only -Wall --top-module $(CALENDAR) $(CALENDAR_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module $(CALENDAR) -GSESSIONS=1 -GTICKETS=1 -GSPAN_LOG=0 $(CALENDAR_RTL)
+
+synth-calendar: | build
+	$(YOSYS) -Q -q -m slang -l build/calendar-synth.log -p 'read_slang --top $(CALENDAR) $(CALENDAR_RTL); synth -top $(CALENDAR) -noabc; check -assert; stat'
+
+formal-calendar: | build
+	cd formal && $(SBY) -f --prefix ../build/calendar-formal calendar.sby
+
+calendar-waveform: build/calendar-main.vvp
+	$(PYTHON) -B calendar_quota_vectors.py build/calendar-wave.hex --sessions 3 --tickets 6 --span 4 --cycles 0
+	$(VVP) $< +vectors=build/calendar-wave.hex +wave=build/calendar.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/calendar.vcd quota-calendar-waveform.svg \
+		--start 95 --end 245 --title 'Future quota checks and exact transmit-edge claims' \
+		--signal '$(CALENDAR_TB).clk=Clock' \
+		--signal '$(CALENDAR_TB).now_tick=Calendar tick' \
+		--signal '$(CALENDAR_TB).ctl_valid=Control valid' \
+		--signal '$(CALENDAR_TB).ctl_ready=Control ready' \
+		--signal '$(CALENDAR_TB).ctl_m_status=Control status' \
+		--signal '$(CALENDAR_TB).ctl_m_port_peak=Projected port peak' \
+		--signal '$(CALENDAR_TB).claim_valid=Claim attempt' \
+		--signal '$(CALENDAR_TB).claim_fire=Transmit handoff' \
+		--signal '$(CALENDAR_TB).claim_m_status=Claim status'

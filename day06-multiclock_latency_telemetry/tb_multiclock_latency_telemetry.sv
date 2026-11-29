@@ -17,6 +17,7 @@ module tb_multiclock_latency_telemetry;
     wire pps_valid;
     wire [63:0] pps_ticks, pps_nanoseconds, now_tick, now_ns;
     wire epoch_exhausted;
+    wire [7:0] event_epoch;
 
     logic [PROBES-1:0] probe_valid = '0, probe_end = '0;
     logic [PROBES*TAG_W-1:0] probe_tags = '0;
@@ -38,6 +39,11 @@ module tb_multiclock_latency_telemetry;
     wire trace_valid, trace_first, trace_last;
     wire [319:0] event_data, trace_word;
     wire [127:0] hist_word;
+    // Decode the public event word to keep waveform probes independent of
+    // internal instance boundaries.
+    wire [2:0] waveform_report_status = event_data[319:317];
+    wire [15:0] waveform_report_tag = event_data[308:293];
+    wire [63:0] waveform_report_latency = event_data[127:64];
 
     multiclock_latency_telemetry #(
         .PROBES(PROBES), .FIFO_ADDRESS_W(2), .TABLE_INDEX_W(3),
@@ -53,7 +59,7 @@ module tb_multiclock_latency_telemetry;
     integer deadline_file, deadline_count = 0;
 
     latency_deadline_monitor #(.RULES(2), .ALERT_DEPTH(2), .REV_W(4)) deadlines (
-        .clk(ref_clk), .rst(dut.ref_reset),
+        .clk(ref_clk), .rst(dut.core.ref_reset),
         .sample_valid(event_valid && event_ready), .sample_data(event_data),
         .ctl_valid(deadline_ctl_valid), .ctl_ready(deadline_ctl_ready),
         .ctl_op(2'd0), .ctl_rule({1'b0,deadline_rule}), .ctl_expected_revision(4'd0),
@@ -77,7 +83,7 @@ module tb_multiclock_latency_telemetry;
     logic [63:0] shortest, longest;
 
     latency_exact_window #(.DEPTH(2), .EPOCH_W(2), .COUNTER_W(4)) tail_window (
-        .clk(ref_clk), .rst(dut.ref_reset),
+        .clk(ref_clk), .rst(dut.core.ref_reset),
         .sample_valid(event_valid && event_ready), .sample_data(event_data),
         .cut_valid(tail_cut), .cut_ready(), .cut_expected_epoch(2'd0),
         .cut_tag(16'd1), .cut_tick(now_tick), .next_path(24'd0), .next_wild(3'd7),
@@ -129,7 +135,7 @@ module tb_multiclock_latency_telemetry;
             trace_hold = 0;
             trace_in_frame = 0;
         end else begin
-            if (event_hold && !dut.flush && (!event_valid || event_data !== event_held))
+            if (event_hold && !dut.core.flush && (!event_valid || event_data !== event_held))
                 $fatal(1, "A report changed under stall before the control fence");
             if (hist_hold && (!hist_valid || {hist_first,hist_last,hist_word} !== hist_held))
                 $fatal(1, "Histogram beat changed under stall");
@@ -458,7 +464,7 @@ module tb_multiclock_latency_telemetry;
             write_register('h008, 'h41, 4'hf, 2'b00, 0);
             begin
                 do @(negedge ref_clk);
-                while (!(dut.req_valid && dut.req_ready && dut.req_write && dut.req_addr == 'h008));
+                while (!(dut.core.req_valid && dut.core.req_ready && dut.core.req_write && dut.core.req_addr == 'h008));
                 event_ready = 1;
             end
         join

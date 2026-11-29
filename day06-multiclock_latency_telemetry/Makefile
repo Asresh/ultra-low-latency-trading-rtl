@@ -104,9 +104,9 @@ waveform: wave-vcd waveform-deadline waveform-discipline
 		--signal 'tb_multiclock_latency_telemetry.ref_clk=Reference Clock' \
 		--signal 'tb_multiclock_latency_telemetry.probe_valid=Probe Valid Mask' \
 		--signal 'tb_multiclock_latency_telemetry.probe_end=Probe End Mask' \
-		--signal 'tb_multiclock_latency_telemetry.dut.report_tag=Report Tag' \
-		--signal 'tb_multiclock_latency_telemetry.dut.report_status=Report Status' \
-		--signal 'tb_multiclock_latency_telemetry.dut.report_latency=Latency (ns)' \
+		--signal 'tb_multiclock_latency_telemetry.waveform_report_tag=Report Tag' \
+		--signal 'tb_multiclock_latency_telemetry.waveform_report_status=Report Status' \
+		--signal 'tb_multiclock_latency_telemetry.waveform_report_latency=Latency (ns)' \
 		--signal 'tb_multiclock_latency_telemetry.event_valid=Report Valid' \
 		--signal 'tb_multiclock_latency_telemetry.report_count=Reports Accepted'
 
@@ -240,3 +240,203 @@ waveform-window: $(BUILD)/window-7.vvp
 		--signal '$(WINDOW_TB).m_seen=Eligible samples' --signal '$(WINDOW_TB).m_evicted=Evicted samples' \
 		--signal '$(WINDOW_TB).m_p50=P50 ticks' --signal '$(WINDOW_TB).m_p95=P95 ticks' \
 		--signal '$(WINDOW_TB).m_overruns=Deadline overruns'
+
+OPERATION_TOP := latency_operation_attribution
+OPERATION_TB := tb_latency_operation_attribution
+OPERATION_PROFILES := operation-small operation-main operation-wide
+.PHONY: test-operation lint-operation synth-operation formal-operation waveform-operation $(OPERATION_PROFILES)
+
+test: test-operation
+lint: lint-operation
+synth: synth-operation
+formal: formal-operation
+waveform: waveform-operation
+
+define operation_case
+$(BUILD)/operation-$(1).vvp: $(OPERATION_TOP).sv $(OPERATION_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(OPERATION_TB) -P$(OPERATION_TB).STAGES=$(2) -P$(OPERATION_TB).ROWS=$(3) -o $$@ $$^
+
+operation-$(1): $(BUILD)/operation-$(1).vvp
+	$(PYTHON) -B operation_vectors.py $(BUILD)/operation-$(1).txt --stages $(2) --depth $(3) --seed $(4)
+	$(VVP) $$< +vectors=$(BUILD)/operation-$(1).txt
+endef
+
+$(eval $(call operation_case,small,2,1,60401))
+$(eval $(call operation_case,main,3,5,60313))
+$(eval $(call operation_case,wide,4,7,60427))
+
+$(BUILD)/operation-native.vvp: tb_latency_operation_native.sv $(RTL) rtl.f | $(BUILD)
+	$(IVERILOG) -g2012 -s tb_latency_operation_native -o $@ -f rtl.f $<
+
+test-operation: $(OPERATION_PROFILES) $(BUILD)/operation-native.vvp
+	$(VVP) $(BUILD)/operation-native.vvp
+
+lint-operation:
+	$(VERILATOR) --lint-only -Wall --top-module $(OPERATION_TOP) $(OPERATION_TOP).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(OPERATION_TOP) -GSTAGES=2 -GROWS=1 -GEPOCH_W=3 $(OPERATION_TOP).sv
+
+synth-operation: | $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/operation-synth.log -p 'read_slang --top $(OPERATION_TOP) $(OPERATION_TOP).sv; synth -top $(OPERATION_TOP) -noabc; check -assert; stat'
+
+formal-operation: | $(BUILD)
+	$(SBY) -f --prefix $(BUILD)/operation-formal operation.sby
+
+waveform-operation: $(BUILD)/operation-main.vvp
+	$(PYTHON) -B operation_vectors.py $(BUILD)/operation-wave.txt --cycles 0
+	$(VVP) $< +vectors=$(BUILD)/operation-wave.txt +wave=$(BUILD)/operation-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/operation-wave.vcd operation-waveform.svg \
+		--start 5 --end 78 --title 'Out-of-order stage reports reconstruct one held operation timeline' \
+		--signal '$(OPERATION_TB).clk=Reference clock' \
+		--signal '$(OPERATION_TB).sample_valid=Report offered' --signal '$(OPERATION_TB).report_class=Stage class' \
+		--signal '$(OPERATION_TB).sampled_status=Sample decision' --signal '$(OPERATION_TB).m_valid=Timeline offered' \
+		--signal '$(OPERATION_TB).m_ready=Timeline ready' --signal '$(OPERATION_TB).m_present=Stage mask' \
+		--signal '$(OPERATION_TB).m_span=Total span' --signal '$(OPERATION_TB).m_stage_sum=Stage work' \
+		--signal '$(OPERATION_TB).m_seam_sum=Handoff ticks' --signal '$(OPERATION_TB).m_peak_stage=Longest stage'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/operation-wave.vcd operation-fence.svg \
+		--start 230 --end 308 --title 'The same logical tag cannot join across a telemetry epoch fence' \
+		--signal '$(OPERATION_TB).sample_valid=Report offered' --signal '$(OPERATION_TB).report_tag=Logical tag' \
+		--signal '$(OPERATION_TB).active_epoch=Manager epoch' --signal '$(OPERATION_TB).sample_epoch=Report epoch' \
+		--signal '$(OPERATION_TB).sampled_status=Sample decision' --signal '$(OPERATION_TB).m_valid=Timeline valid' \
+		--signal '$(OPERATION_TB).m_epoch=Timeline epoch' --signal '$(OPERATION_TB).m_status=Timeline verdict' \
+		--signal '$(OPERATION_TB).m_present=Stage mask'
+
+OBS_BUILD := $(BUILD)/observation
+OBS_TOP := latency_observation_capture
+OBS_TB := tb_$(OBS_TOP)
+OBS_NATIVE := tb_latency_observation_native
+OBS_CASES := 1 2 4
+OBS_TESTS := $(addprefix observation-,$(OBS_CASES))
+.PHONY: test-observation lint-observation synth-observation formal-observation waveform-observation $(OBS_TESTS)
+test: test-observation
+lint: lint-observation
+synth: synth-observation
+formal: formal-observation
+waveform: waveform-observation
+
+$(OBS_TESTS): observation-%: $(OBS_BUILD)/model-%.vvp
+	$(PYTHON) -B observation_capture_vectors.py $(OBS_BUILD)/vectors-$*.txt --address $* --seed $$((6105+$*))
+	$(VVP) $< +vectors=$(OBS_BUILD)/vectors-$*.txt
+
+$(OBS_BUILD)/model-%.vvp: $(OBS_TOP).sv $(OBS_TB).sv
+	mkdir -p $(OBS_BUILD)
+	$(IVERILOG) -g2012 -s $(OBS_TB) -P$(OBS_TB).ADDRESS_W=$* -o $@ $^
+
+$(OBS_BUILD)/native.vvp: $(OBS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(OBS_BUILD)
+	$(IVERILOG) -g2012 -s $(OBS_NATIVE) -o $@ -f rtl.f $<
+
+$(OBS_BUILD)/native-reverse.vvp: $(OBS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(OBS_BUILD)
+	$(IVERILOG) -g2012 -s $(OBS_NATIVE) -P$(OBS_NATIVE).HALF0=13 -P$(OBS_NATIVE).HALF1=2 \
+		-P$(OBS_NATIVE).HALF2=9 -o $@ -f rtl.f $<
+
+test-observation: $(OBS_TESTS) $(OBS_BUILD)/native.vvp $(OBS_BUILD)/native-reverse.vvp
+	$(PYTHON) -B -m unittest test_observation_capture
+	$(VVP) $(OBS_BUILD)/native.vvp +capture=$(OBS_BUILD)/native.txt
+	$(PYTHON) -B observation_capture.py $(OBS_BUILD)/native.txt --native-fixture > $(OBS_BUILD)/native.jsonl
+	$(VVP) $(OBS_BUILD)/native-reverse.vvp +capture=$(OBS_BUILD)/native-reverse.txt
+	$(PYTHON) -B observation_capture.py $(OBS_BUILD)/native-reverse.txt --native-fixture > $(OBS_BUILD)/native-reverse.jsonl
+
+lint-observation:
+	$(VERILATOR) --lint-only -Wall --top-module $(OBS_TOP) $(OBS_TOP).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(OBS_TOP) -GADDRESS_W=1 $(OBS_TOP).sv
+
+synth-observation:
+	mkdir -p $(OBS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(OBS_BUILD)/synth.log -p 'read_slang --top $(OBS_TOP) $(OBS_TOP).sv; synth -top $(OBS_TOP) -noabc; check -assert; stat'
+
+formal-observation:
+	mkdir -p $(OBS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(OBS_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_OBSERVATION_CAPTURE --top $(OBS_TOP) -G ADDRESS_W=1 $(OBS_TOP).sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 14 -set-assumes -prove-asserts -verify'
+
+waveform-observation: $(OBS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
+	$(VVP) $< +wave=$(OBS_BUILD)/native.vcd +capture=$(OBS_BUILD)/waveform.txt
+	$(PYTHON) -B observation_capture.py $(OBS_BUILD)/waveform.txt --native-fixture > $(OBS_BUILD)/waveform.jsonl
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OBS_BUILD)/native.vcd observation-overrun-waveform.svg \
+		--start 410 --end 1050 --title 'Day 06 · Native observations continue while both recorder banks are frozen' \
+		--signal '$(OBS_NATIVE).observation_valid=Native merged acceptance' \
+		--signal '$(OBS_NATIVE).native_tag=Native operation tag' \
+		--signal '$(OBS_NATIVE).frozen_windows=Frozen banks' \
+		--signal '$(OBS_NATIVE).blocked=Blocked observations' \
+		--signal '$(OBS_NATIVE).missed=Blocked trigger matches' \
+		--signal '$(OBS_NATIVE).m_first=Trace header valid' \
+		--signal '$(OBS_NATIVE).m_ready=Trace read ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OBS_BUILD)/native.vcd observation-fence-waveform.svg \
+		--start 1180 --end 1740 --title 'Day 06 · Old-epoch CDC evidence is counted beside a partial trace' \
+		--signal '$(OBS_NATIVE).event_epoch=Native active epoch' \
+		--signal '$(OBS_NATIVE).crossed_epoch=Observation epoch' \
+		--signal '$(OBS_NATIVE).observation_valid=Native merged acceptance' \
+		--signal '$(OBS_NATIVE).collecting_post=Collecting post-context' \
+		--signal '$(OBS_NATIVE).stale=Stale observation count' \
+		--signal '$(OBS_NATIVE).m_first=Trace header valid' \
+		--signal '$(OBS_NATIVE).displayed_reason=Header closure reason'
+
+BOUNDS_BUILD := $(BUILD)/bounds
+BOUNDS_TOP := latency_receipt_bounds
+BOUNDS_TB := tb_$(BOUNDS_TOP)
+BOUNDS_NATIVE := tb_latency_receipt_native
+BOUNDS_CASES := bounds-1 bounds-2 bounds-3
+.PHONY: test-bounds lint-bounds synth-bounds formal-bounds waveform-bounds $(BOUNDS_CASES)
+test: test-bounds
+lint: lint-bounds
+synth: synth-bounds
+formal: formal-bounds
+waveform: waveform-bounds
+
+$(BOUNDS_BUILD)/model-%.vvp: $(BOUNDS_TOP).sv $(BOUNDS_TB).sv
+	mkdir -p $(BOUNDS_BUILD)
+	$(IVERILOG) -g2012 -s $(BOUNDS_TB) -P$(BOUNDS_TB).ADDRESS_W=$* -o $@ $^
+
+$(BOUNDS_CASES): bounds-%: $(BOUNDS_BUILD)/model-%.vvp
+	$(PYTHON) -B receipt_bounds_vectors.py $(BOUNDS_BUILD)/vectors-$*.txt --address $* --seed $$((6138+$*))
+	$(VVP) $< +vectors=$(BOUNDS_BUILD)/vectors-$*.txt
+
+$(BOUNDS_BUILD)/native.vvp: $(BOUNDS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(BOUNDS_BUILD)
+	$(IVERILOG) -g2012 -s $(BOUNDS_NATIVE) -o $@ -f rtl.f $<
+
+$(BOUNDS_BUILD)/native-reverse.vvp: $(BOUNDS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(BOUNDS_BUILD)
+	$(IVERILOG) -g2012 -s $(BOUNDS_NATIVE) -P$(BOUNDS_NATIVE).HALF0=13 -P$(BOUNDS_NATIVE).HALF1=2 \
+		-P$(BOUNDS_NATIVE).HALF2=9 -o $@ -f rtl.f $<
+
+test-bounds: $(BOUNDS_CASES) $(BOUNDS_BUILD)/native.vvp $(BOUNDS_BUILD)/native-reverse.vvp
+	$(PYTHON) -B -m unittest test_receipt_bounds_audit
+	$(VVP) $(BOUNDS_BUILD)/native.vvp +capture=$(BOUNDS_BUILD)/native.txt
+	$(PYTHON) -B receipt_bounds_audit.py $(BOUNDS_BUILD)/native.txt --native-fixture > $(BOUNDS_BUILD)/native.jsonl
+	$(VVP) $(BOUNDS_BUILD)/native-reverse.vvp +capture=$(BOUNDS_BUILD)/native-reverse.txt
+	$(PYTHON) -B receipt_bounds_audit.py $(BOUNDS_BUILD)/native-reverse.txt --native-fixture > $(BOUNDS_BUILD)/native-reverse.jsonl
+
+lint-bounds:
+	$(VERILATOR) --lint-only -Wall --top-module $(BOUNDS_TOP) $(BOUNDS_TOP).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(BOUNDS_TOP) -GADDRESS_W=1 $(BOUNDS_TOP).sv
+
+synth-bounds:
+	mkdir -p $(BOUNDS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BOUNDS_BUILD)/synth.log -p 'read_slang --top $(BOUNDS_TOP) $(BOUNDS_TOP).sv; synth -top $(BOUNDS_TOP) -noabc; check -assert; stat'
+
+formal-bounds:
+	mkdir -p $(BOUNDS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BOUNDS_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_RECEIPT_BOUNDS --top $(BOUNDS_TOP) -G ADDRESS_W=1 -G MAX_EVIDENCE_AGE=15 $(BOUNDS_TOP).sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+
+waveform-bounds: $(BOUNDS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
+	$(VVP) $< +wave=$(BOUNDS_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BOUNDS_BUILD)/native.vcd receipt-deadline-waveform.svg \
+		--start 420 --end 995 --title 'Day 06 · Native CDC receipt bounds separate three deadline decisions' \
+		--signal '$(BOUNDS_NATIVE).m_valid=Bound result valid' \
+		--signal '$(BOUNDS_NATIVE).report_tag=Native tag' \
+		--signal '$(BOUNDS_NATIVE).sampled_duration=Sampled duration ticks' \
+		--signal '$(BOUNDS_NATIVE).m_lower=Signed lower bound' \
+		--signal '$(BOUNDS_NATIVE).m_upper=Signed upper bound' \
+		--signal '$(BOUNDS_NATIVE).m_deadline=Configured deadline' \
+		--signal '$(BOUNDS_NATIVE).m_status=Deadline disposition'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BOUNDS_BUILD)/native.vcd receipt-evidence-waveform.svg \
+		--start 1325 --end 1910 --title 'Day 06 · Missing and blocked evidence remain explicit across a flush' \
+		--signal '$(BOUNDS_NATIVE).m_valid=Bound result valid' \
+		--signal '$(BOUNDS_NATIVE).m_ready=Diagnostic sink ready' \
+		--signal '$(BOUNDS_NATIVE).report_tag=Held tag' \
+		--signal '$(BOUNDS_NATIVE).m_found=Stop and start evidence mask' \
+		--signal '$(BOUNDS_NATIVE).m_status=Deadline disposition' \
+		--signal '$(BOUNDS_NATIVE).event_epoch=Native current epoch' \
+		--signal '$(BOUNDS_NATIVE).m_epoch=Held report epoch' \
+		--signal '$(BOUNDS_NATIVE).lost=Lost diagnostic reports'

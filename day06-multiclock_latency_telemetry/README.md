@@ -4,6 +4,10 @@ Timestamp two observations of the same logical operation even when the endpoints
 
 The design is intended for offline capture, FPGA bring-up, and analysis of a trading datapath. A typical use is to pair a decoded tick, identified by a class and tag, with a later order-intent or egress observation bearing the same key. The measurement starts when the probe accepts its local ready/valid record, so any earlier admission wait needs a separate probe or counter.
 
+The [raw observation flight recorder](observation-capture.md) traces selected probe, stage and tag context before correlation. Its [overrun trace](observation-overrun-waveform.svg) shows native traffic continuing while both diagnostic banks are held, and its [epoch trace](observation-fence-waveform.svg) shows an old FIFO record crossing an actual software flush.
+
+The [endpoint receipt bounds](receipt-bounds.md) combine those raw observations with native MATCH reports to distinguish on-time, late and unresolved deadlines under clock-domain sampling uncertainty. Its [deadline trace](receipt-deadline-waveform.svg) shows real sampled durations alongside the conservative bounds.
+
 ## Datapath
 
 ```mermaid
@@ -136,6 +140,14 @@ The control dword pair in bits 319:256 consists of status (3), class (8), tag (1
 The histogram header uses magic `LTS1`, a 32-bit sequence, and the 64-bit closing tick. Each class carries number, bin count, counter width, saturation flag, exact sum and sample count. The next word has full minimum and high maximum bits, with the remaining maximum bits in the first bucket. Bins 0 through 3 are exact; bin 4 is 4–7 ticks, bin 5 is 8–15, and the last covers all larger values. The decoder reports percentile **intervals** and suppresses percentile estimates if counts or sums saturate. The [decoder implementation](latency_capture.py) defines all field offsets and checks complete frames.
 
 The trace header zeroes bits 319:160. Bits 159:128 hold `LTR1`; 127:96 sequence; 95:32 trigger tick; 31:24 retained record count; 23:16 the zero-based trigger offset; 15:13 trigger status; 12 denotes a latency-threshold trigger. Follow it with the retained result words. Reset abandons any partial frame. Snapshot and trace exports are ready/valid records rather than a PCIe, network, or storage protocol.
+
+## Multistage operation attribution
+
+The [operation attribution tap](operation-attribution.md) joins accepted
+native stage reports by logical tag and telemetry epoch. It preserves
+exact segment durations and handoff gaps, closes incomplete operations
+on timeout or epoch change, and exposes losses during diagnostic stalls.
+The guide includes native integration and two checked waveforms.
 
 ## Exact rolling tail-latency windows
 

@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 10
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top latency_operation_attribution -D FORMAL_OPERATION -G STAGES=2 -G ROWS=2 -G EPOCH_W=2 -G WINDOW_TICKS=6 -G HISTORY_TICKS=2 -G MAX_SEAM_TICKS=4 latency_operation_attribution.sv
+prep -top latency_operation_attribution
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+latency_operation_attribution.sv

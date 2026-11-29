@@ -253,3 +253,82 @@ waveform-membership: build/membership-main.vvp build/membership-wave.hex
 		--signal '$(MEMBERSHIP_TB).members=Committed members (mask)' \
 		--signal '$(MEMBERSHIP_TB).m_valid=Available outputs (mask)' \
 		--signal '$(MEMBERSHIP_TB).m_sequence=Output sequence (packed)'
+
+RECEIVER_RTL := multicast_repair_receiver.sv multicast_receive_assembler.sv
+RECEIVER_TB := tb_multicast_repair_receiver
+RECEIVER_NATIVE := tb_native_repair_receiver
+RECEIVER_MODELS := receiver_vectors.py receiver_model.py repair_model.py replay_model.py
+RECEIVER_PROFILES := receiver-main receiver-narrow receiver-wide
+.PHONY: test-receiver lint-receiver synth-receiver formal-receiver waveform-receiver $(RECEIVER_PROFILES)
+
+test: test-receiver
+lint: lint-receiver
+synth: synth-receiver
+formal: formal-receiver
+waveform: waveform-receiver
+
+define receiver_case
+build/receiver-$(1).vvp: $(RECEIVER_RTL) $(RECEIVER_TB).sv
+	mkdir -p build
+	$(IVERILOG) -g2012 -s $(RECEIVER_TB) -P$(RECEIVER_TB).WINDOW=$(2) \
+		-P$(RECEIVER_TB).RETRY_CYCLES=$(3) -o $$@ $$^
+
+build/receiver-$(1).hex: $(RECEIVER_MODELS)
+	mkdir -p build
+	$(PYTHON) -B receiver_vectors.py $$@ --window $(2) --retry $(3) --seed $(4)
+
+receiver-$(1): build/receiver-$(1).vvp build/receiver-$(1).hex
+	$(VVP) $$< +tape=build/receiver-$(1).hex
+endef
+
+$(eval $(call receiver_case,main,5,7,15171))
+$(eval $(call receiver_case,narrow,2,2,15519))
+$(eval $(call receiver_case,wide,7,11,15903))
+
+build/receiver-native.vvp: $(RECEIVER_NATIVE).sv $(RECEIVER_RTL) $(REPAIR_RTL) rtl_repair.f fanout_status.svh
+	mkdir -p build
+	$(IVERILOG) -g2012 -s $(RECEIVER_NATIVE) -o $@ -f rtl_repair.f $(RECEIVER_RTL) $(RECEIVER_NATIVE).sv
+
+test-receiver: $(RECEIVER_PROFILES) build/receiver-native.vvp
+	$(VVP) build/receiver-native.vvp
+
+lint-receiver:
+	$(VERILATOR) --lint-only -Wall --top-module multicast_repair_receiver $(RECEIVER_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module multicast_repair_receiver -GWINDOW=1 -GRETRY_CYCLES=0 \
+		-GMAX_BEATS=1 -GDATA_BYTES=1 $(RECEIVER_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module multicast_receive_assembler $(RECEIVER_RTL)
+
+synth-receiver:
+	mkdir -p build
+	$(YOSYS) -Q -q -m slang -l build/receiver-synth.log -p 'read_slang --top multicast_repair_receiver $(RECEIVER_RTL); synth -top multicast_repair_receiver -noabc; check -assert; stat'
+	$(YOSYS) -Q -q -m slang -l build/receiver-assembler-synth.log -p 'read_slang --top multicast_receive_assembler $(RECEIVER_RTL); synth -top multicast_receive_assembler -noabc; check -assert; stat'
+
+formal-receiver:
+	mkdir -p build
+	cd formal && $(SBY) -f --prefix ../build/receiver-proof receiver.sby
+
+waveform-receiver: build/receiver-native.vvp
+	$(VVP) $< +wave=build/receiver-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/receiver-native.vcd docs/receiver-waveform.svg \
+		--start 28 --end 230 --title 'Receiver closure · Native repair fills a hole before ordered delivery' \
+		--signal '$(RECEIVER_NATIVE).l_valid=Live frame valid' \
+		--signal '$(RECEIVER_NATIVE).l_sequence=Live sequence' \
+		--signal '$(RECEIVER_NATIVE).gap_present=Gap exists' \
+		--signal '$(RECEIVER_NATIVE).gap_first=First missing sequence' \
+		--signal '$(RECEIVER_NATIVE).n_valid=Private NACK valid' \
+		--signal '$(RECEIVER_NATIVE).n_sequence=Requested sequence' \
+		--signal '$(RECEIVER_NATIVE).r_valid=Native repair valid' \
+		--signal '$(RECEIVER_NATIVE).m_valid=Ordered output valid' \
+		--signal '$(RECEIVER_NATIVE).m_ready=Ordered output ready' \
+		--signal '$(RECEIVER_NATIVE).m_sequence=Ordered output sequence'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/receiver-native.vcd docs/receiver-rebind.svg \
+		--start 176 --end 474 --title 'Retention miss · Rebind supplies a new starting cursor explicitly' \
+		--signal '$(RECEIVER_NATIVE).journal_earliest=Oldest journal sequence' \
+		--signal '$(RECEIVER_NATIVE).n_valid=Private NACK valid' \
+		--signal '$(RECEIVER_NATIVE).n_sequence=Requested sequence' \
+		--signal '$(RECEIVER_NATIVE).report_valid=Receive verdict valid' \
+		--signal '$(RECEIVER_NATIVE).report_status=Receive verdict' \
+		--signal '$(RECEIVER_NATIVE).blocked_head=Head unavailable' \
+		--signal '$(RECEIVER_NATIVE).active_session=Receiver session' \
+		--signal '$(RECEIVER_NATIVE).expected_sequence=Next expected sequence' \
+		--signal '$(RECEIVER_NATIVE).m_valid=Ordered output valid'

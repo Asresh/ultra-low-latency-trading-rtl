@@ -19,6 +19,10 @@ The [atomic membership journal](membership-recovery.md) drains the
 named ports, publishes their new bindings together, and can checkpoint
 acknowledged cursors for recovery with a sealed retained journal.
 
+The [ordered repair receiver](receiver-repair.md) combines live and
+repaired frames, paces requests for missing ranges, and keeps
+retention loss visible until the consumer can recover.
+
 ## Where it fits
 
 An FPGA market-data path can classify an incoming packet and send a copy of the

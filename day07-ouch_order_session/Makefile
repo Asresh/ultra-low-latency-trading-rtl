@@ -172,3 +172,60 @@ checkpoint-waveform: build/checkpoint-8.vvp
 		--signal 'tb_ouch_order_session.next_sequence=Committed next' \
 		--signal 'tb_ouch_order_session.pending_count=Pending commands' \
 		--signal 'tb_ouch_order_session.m_tx_valid=Network TX'
+
+DRAIN_SLOTS := 2 5 8
+DRAIN_TESTS := $(addprefix test-drain-,$(DRAIN_SLOTS))
+.PHONY: test-drain $(DRAIN_TESTS) lint-drain synth-drain formal-drain waveform-drain
+test: test-drain
+lint: lint-drain
+synth: synth-drain
+waveform: waveform-drain
+
+test-drain: $(DRAIN_TESTS)
+
+$(DRAIN_TESTS): test-drain-%: build/drain-%.vvp
+	$(PYTHON) -B gen_drain_vectors.py build/drain-$* --slots $*
+	$(VVP) $< +vectors=build/drain-$* +stall_seed=28224$*
+	$(PYTHON) -B ouch_audit.py check-tx build/drain-$*/hardware_tx.hex build/drain-$*/tx.txt
+
+build/drain-%.vvp: $(RTL) tb_ouch_order_session.sv rtl.f | build
+	$(IVERILOG) $(VFLAGS) -s tb_ouch_order_session -Ptb_ouch_order_session.ORDER_SLOTS=$* \
+		-Ptb_ouch_order_session.DRAIN=1 -Ptb_ouch_order_session.REPLAY_HISTORY_DEPTH=5 \
+		-o $@ -f rtl.f tb_ouch_order_session.sv
+
+lint-drain:
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM --top-module ouch_session_drain -f rtl.f
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM --top-module ouch_session_drain -GORDER_SLOTS=1 -f rtl.f
+
+synth-drain: | build
+	$(YOSYS) -Q -q -T -m slang -l build/drain-synth.log -p 'read_slang --top ouch_session_drain $(RTL); synth -top ouch_session_drain -noabc; check -assert; stat'
+
+formal-drain: | build
+	$(YOSYS) -Q -q -T -m slang -l build/drain-formal.log -p 'read_slang --formal -D FORMAL_DRAIN --top ouch_session_drain -G ORDER_SLOTS=3 ouch_wire_pkg.sv ouch_session_drain.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 20 -set-assumes -prove-asserts -verify'
+
+waveform-drain: build/drain-8.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B gen_drain_vectors.py build/drain-wave --worked-only
+	$(VVP) $< +vectors=build/drain-wave +stall_seed=282249 +waves=build/drain-wave/session.vcd
+	$(PYTHON) -B ouch_audit.py check-tx build/drain-wave/hardware_tx.hex build/drain-wave/tx.txt
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/drain-wave/session.vcd drain-waveform.svg \
+		--start 2780 --end 4290 --title 'Day 07 · Graceful drain waits for venue clearance and the final native O' \
+		--signal 'tb_ouch_order_session.drain_busy=Drain owns host controls' \
+		--signal 'tb_ouch_order_session.live_count=Live orders' \
+		--signal 'tb_ouch_order_session.pending_count=Pending requests' \
+		--signal 'tb_ouch_order_session.drain_cancel=Automatic cancel offer' \
+		--signal 'tb_ouch_order_session.drain_logout=Native logout offer' \
+		--signal 'tb_ouch_order_session.m_tx_valid=TCP TX valid' \
+		--signal 'tb_ouch_order_session.m_tx_ready=TCP TX ready' \
+		--signal 'tb_ouch_order_session.close_transport=Close TCP socket' \
+		--signal 'tb_ouch_order_session.drain_result_valid=Held drain report'
+
+.PHONY: test-drain-close
+test-drain: test-drain-close
+test-drain-close: build/drain-close.vvp
+	$(VVP) $<
+	$(VVP) $< +fault
+	$(VVP) $< +drop
+	$(VVP) $< +fault +drop
+
+build/drain-close.vvp: ouch_wire_pkg.sv ouch_session_drain.sv tb_ouch_drain_close.sv | build
+	$(IVERILOG) $(VFLAGS) -s tb_ouch_drain_close -o $@ $^

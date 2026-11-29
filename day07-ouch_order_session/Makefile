@@ -276,3 +276,77 @@ test-drain-close: build/drain-close.vvp
 
 build/drain-close.vvp: ouch_wire_pkg.sv ouch_session_drain.sv tb_ouch_drain_close.sv | build
 	$(IVERILOG) $(VFLAGS) -s tb_ouch_drain_close -o $@ $^
+
+SBY ?= sby
+FENCE_RTL := ouch_transport_fence.sv
+FENCE_TB := tb_ouch_transport_fence
+FENCE_LINK_TB := tb_ouch_transport_link
+FENCE_MODELS := gen_transport_vectors.py ouch_transport_model.py gen_ouch_vectors.py ouch_model.py ouch_protocol.py
+FENCE_PROFILES := transport-main transport-small transport-wide
+.PHONY: test-transport lint-transport synth-transport formal-transport waveform-transport $(FENCE_PROFILES)
+
+test: test-transport
+lint: lint-transport
+synth: synth-transport
+waveform: waveform-transport
+
+define fence_case
+build/transport-$(1).vvp: $(FENCE_RTL) $(FENCE_TB).sv | build
+	$(IVERILOG) $(VFLAGS) -s $(FENCE_TB) -P$(FENCE_TB).GENERATION_W=$(2) -P$(FENCE_TB).OFFSET_W=$(3) -o $$@ $$^
+
+build/transport-$(1).hex: $(FENCE_MODELS) | build
+	$(PYTHON) -B gen_transport_vectors.py $$@ --generation-width $(2) --offset-width $(3) --seed $(4)
+
+transport-$(1): build/transport-$(1).vvp build/transport-$(1).hex
+	$(VVP) $$< +tape=build/transport-$(1).hex
+endef
+
+$(eval $(call fence_case,main,3,8,703119))
+$(eval $(call fence_case,small,2,4,72971))
+$(eval $(call fence_case,wide,4,16,79537))
+
+build/transport-link.vvp: $(RTL) $(FENCE_LINK_TB).sv rtl.f | build
+	$(IVERILOG) $(VFLAGS) -s $(FENCE_LINK_TB) -o $@ -f rtl.f $(FENCE_LINK_TB).sv
+
+build/transport-native/native.hex: $(FENCE_MODELS) | build
+	$(PYTHON) -B gen_transport_vectors.py build/transport-native --native
+
+test-transport: $(FENCE_PROFILES) build/transport-link.vvp build/transport-native/native.hex
+	$(VVP) build/transport-link.vvp +inputs=build/transport-native
+
+lint-transport:
+	$(VERILATOR) --lint-only -Wall --top-module ouch_transport_fence $(FENCE_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module ouch_transport_fence -GGENERATION_W=1 -GOFFSET_W=2 $(FENCE_RTL)
+
+synth-transport: | build
+	$(YOSYS) -Q -q -T -m slang -l build/transport-synth.log -p 'read_slang --top ouch_transport_fence $(FENCE_RTL); synth -top ouch_transport_fence -noabc; check -assert; stat'
+
+formal-transport: | build
+	$(SBY) -f --prefix build/transport-proof transport_fence.sby
+
+waveform-transport: build/transport-link.vvp build/transport-native/native.hex
+	$(VVP) $< +inputs=build/transport-native +wave=build/transport-link.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/transport-link.vcd transport-waveform.svg \
+		--start 1110 --end 2660 --title 'Generation fence · An old socket tail cannot enter the replacement Soup stream' \
+		--signal '$(FENCE_LINK_TB).generation=Current generation' \
+		--signal '$(FENCE_LINK_TB).transport_state=Transport state' \
+		--signal '$(FENCE_LINK_TB).link_tx_valid=Adapter TX valid' \
+		--signal '$(FENCE_LINK_TB).link_tx_ready=Adapter TX ready' \
+		--signal '$(FENCE_LINK_TB).link_rx_valid=Adapter RX valid' \
+		--signal '$(FENCE_LINK_TB).link_rx_generation=Offered RX generation' \
+		--signal '$(FENCE_LINK_TB).report_valid=RX verdict valid' \
+		--signal '$(FENCE_LINK_TB).report_status=RX verdict status' \
+		--signal '$(FENCE_LINK_TB).rx_next=Accepted RX byte offset' \
+		--signal '$(FENCE_LINK_TB).replaying=Native replay' \
+		--signal '$(FENCE_LINK_TB).next_sequence=Committed Soup next' \
+		--signal '$(FENCE_LINK_TB).pending_count=Unresolved native commands'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/transport-link.vcd transport-logout-waveform.svg \
+		--start 3740 --end 3840 --title 'Native logout waits for adapter handoff before socket close' \
+		--signal '$(FENCE_LINK_TB).core_close=Native close intent' \
+		--signal '$(FENCE_LINK_TB).core_up=Native transport up' \
+		--signal '$(FENCE_LINK_TB).link_tx_valid=Adapter TX valid' \
+		--signal '$(FENCE_LINK_TB).link_tx_ready=Adapter TX ready' \
+		--signal '$(FENCE_LINK_TB).link_tx_last=Adapter TX last' \
+		--signal '$(FENCE_LINK_TB).close_valid=Adapter close request' \
+		--signal '$(FENCE_LINK_TB).close_reason=Close reason' \
+		--signal '$(FENCE_LINK_TB).transport_state=Transport state'

@@ -113,6 +113,10 @@ See the [checkpoint format, hardware interface, recovery example, and checked wa
 
 The optional [certified retry session](retry-manifest.md) requires a host reconciliation manifest before retransmitting a pending order command. Its [checked waveform](retry-manifest-waveform.svg) shows a venue event invalidating a previously eligible retry before native enqueue.
 
+The optional [transport generation fence](transport-fence.md) isolates
+delayed adapter bytes across socket changes and preserves the held TX
+record until the old adapter consumes it.
+
 ## Wire subset
 
 Lengths below are the Soup length field. OUCH integers are network-endian. Fixed-width text is transmitted in its specified byte order. Prices use four implied decimal places. The supported positive limit range ends at 1,999,999,900 integer units.

@@ -1,0 +1,22 @@
+[tasks]
+safety
+scenarios
+
+[options]
+safety: mode bmc
+safety: depth 21
+scenarios: mode cover
+scenarios: depth 25
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal --top position_basis_ledger -D FORMAL_POSITION -G BOOKS=2 -G PRICE_W=2 -G QTY_W=2 -G POS_W=2 -G PNL_W=5 -G EPOCH_W=2 -G SEQ_W=3 -G TAG_W=3 cash_variable_divider.sv position_basis_ledger.sv
+prep -top position_basis_ledger
+
+[files]
+../cash_variable_divider.sv
+../position_basis_ledger.sv
+../position_basis_fields.svh

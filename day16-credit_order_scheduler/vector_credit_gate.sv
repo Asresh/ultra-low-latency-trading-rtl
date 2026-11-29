@@ -68,7 +68,12 @@ module vector_credit_gate #(
     output logic [BYTE_W-1:0] used_port_bytes,
     output wire [LANES*DESC_W-1:0] used_lane_descriptors,
     output wire [LANES*BYTE_W-1:0] used_lane_bytes,
-    output logic [SLOTS-1:0] active_slots
+    output logic [SLOTS-1:0] active_slots,
+    output wire [SLOTS-1:0] bookable_slots,exhausted_slots,
+    output wire [DESC_W-1:0] effective_port_descriptors,
+    output wire [BYTE_W-1:0] effective_port_bytes,
+    output wire [LANES*DESC_W-1:0] effective_lane_descriptors,
+    output wire [LANES*BYTE_W-1:0] effective_lane_bytes
 );
     localparam integer SLOT_INDEX_W = SLOTS>1 ? $clog2(SLOTS) : 1;
     localparam integer LANE_INDEX_W = LANES>1 ? $clog2(LANES) : 1;
@@ -122,6 +127,8 @@ module vector_credit_gate #(
     wire request_slot_busy = active_slots[request_slot] && !(retire && return_slot==request_slot);
     wire [DESC_W-1:0] port_after_d = used_port_descriptors-release_d;
     wire [BYTE_W-1:0] port_after_b = used_port_bytes-release_b;
+    assign effective_port_descriptors = PORT_DESCRIPTORS-port_after_d;
+    assign effective_port_bytes = PORT_BYTES-port_after_b;
     wire [DESC_W-1:0] lane_after_d = lane_d[request_lane]-(same_lane ? release_d : DESC_W'(0));
     wire [BYTE_W-1:0] lane_after_b = lane_b[request_lane]-(same_lane ? release_b : BYTE_W'(0));
     wire [3:0] scope_block = {
@@ -143,6 +150,10 @@ module vector_credit_gate #(
         wire here_book = book && request_lane==INDEX;
         assign used_lane_descriptors[DESC_W*lane+:DESC_W] = lane_d[lane];
         assign used_lane_bytes[BYTE_W*lane+:BYTE_W] = lane_b[lane];
+        assign effective_lane_descriptors[DESC_W*lane+:DESC_W] =
+            LANE_DESCRIPTORS[DESC_W*lane+:DESC_W]-lane_d[lane]+(here_refund ? release_d : DESC_W'(0));
+        assign effective_lane_bytes[BYTE_W*lane+:BYTE_W] =
+            LANE_BYTES[BYTE_W*lane+:BYTE_W]-lane_b[lane]+(here_refund ? release_b : BYTE_W'(0));
         always_ff @(posedge clk) begin
             if (rst)
                 {lane_d[lane],lane_b[lane]} <= '0;
@@ -157,6 +168,9 @@ module vector_credit_gate #(
 
     for (genvar slot = 0; slot < SLOTS; slot = slot + 1) begin : g_slots
         localparam logic [SLOT_INDEX_W-1:0] INDEX = SLOT_INDEX_W'(slot);
+        assign exhausted_slots[slot] = &generations[slot];
+        assign bookable_slots[slot] = !rst && !exhausted_slots[slot] &&
+                                     (!active_slots[slot] || (retire && return_slot==INDEX));
         always_ff @(posedge clk) begin
             if (rst) begin
                 {active_slots[slot],published[slot],owner[slot],run_id[slot],generations[slot],
@@ -238,7 +252,9 @@ module vector_credit_gate #(
             end
             cover(book && retire && request_slot==return_slot);
             cover(a_valid && a_status==NO_CHANGE);
+`ifndef FORMAL_SELECT
             cover(g_valid && g_status==NO_CREDIT && g_blocked==4'b1111);
+`endif
         end
     end
 `endif

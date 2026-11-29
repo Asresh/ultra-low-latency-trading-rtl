@@ -1,3 +1,4 @@
 credit_order_scheduler.sv
 causal_order_gate.sv
 vector_credit_gate.sv
+vector_credit_scheduler.sv

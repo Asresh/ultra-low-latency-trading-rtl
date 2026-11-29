@@ -12,6 +12,10 @@ while independent sessions continue dispatching.
 The [vector credit gate](vector-credits.md) reserves transmit
 descriptors and packet bytes atomically across both lane and port
 limits. Each lease supports independently reported partial releases.
+The [work-weighted vector scheduler](vector-scheduler.md) adds a FIFO
+per class and books payable heads through that ledger. It keeps
+constrained lanes in order while other lanes can use available
+descriptors and buffer bytes.
 
 ## Where it fits
 

@@ -168,3 +168,69 @@ waveform-vector: build/vector-main.vvp build/vector-main.hex
 		--signal '$(VECTOR_TB).used_port_descriptors=Descriptors in flight' \
 		--signal '$(VECTOR_TB).used_port_bytes=Bytes in flight' \
 		--signal '$(VECTOR_TB).active_slots=Owned slots'
+
+VECTOR_SCHEDULER_RTL := vector_credit_scheduler.sv $(VECTOR_RTL)
+VECTOR_SCHEDULER_TB := tb_vector_credit_scheduler
+VECTOR_SCHEDULER_MODEL := vector_scheduler_vectors.py vector_scheduler_model.py vector_credit_model.py
+.PHONY: test-vector-scheduler lint-vector-scheduler synth-vector-scheduler formal-vector-scheduler waveform-vector-scheduler
+test: test-vector-scheduler
+lint: lint-vector-scheduler
+synth: synth-vector-scheduler
+formal: formal-vector-scheduler
+waveform: waveform-vector-scheduler
+
+define vector_scheduler_case
+$(BUILD)/selector-$(1).vvp: $(VECTOR_SCHEDULER_RTL) $(VECTOR_SCHEDULER_TB).sv
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -s $(VECTOR_SCHEDULER_TB) -P$(VECTOR_SCHEDULER_TB).LANES=$(2) \
+		-P$(VECTOR_SCHEDULER_TB).DEPTH=$(3) -P$(VECTOR_SCHEDULER_TB).SLOTS=$(4) -o $$@ $$^
+$(BUILD)/selector-$(1).hex: $(VECTOR_SCHEDULER_MODEL)
+	mkdir -p $(BUILD)
+	$(PYTHON) -B vector_scheduler_vectors.py $$@ --lanes $(2) --depth $(3) --slots $(4) --seed $(5)
+.PHONY: selector-$(1)
+selector-$(1): $(BUILD)/selector-$(1).vvp $(BUILD)/selector-$(1).hex
+	$(VVP) $$< +tape=$(BUILD)/selector-$(1).hex
+endef
+
+$(eval $(call vector_scheduler_case,main,3,3,4,16093))
+$(eval $(call vector_scheduler_case,solo,1,1,2,23987))
+$(eval $(call vector_scheduler_case,wide,4,5,7,59599))
+
+$(BUILD)/causal-vector-handoff.vvp: tb_causal_credit_handoff.sv causal_order_gate.sv $(VECTOR_SCHEDULER_RTL)
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -s tb_causal_credit_handoff -Ptb_causal_credit_handoff.VECTOR=1 -o $@ $^
+
+test-vector-scheduler: selector-main selector-solo selector-wide $(BUILD)/causal-vector-handoff.vvp
+	$(VVP) $(BUILD)/causal-vector-handoff.vvp
+
+lint-vector-scheduler:
+	$(VERILATOR) --lint-only -Wall --top-module vector_credit_scheduler $(VECTOR_SCHEDULER_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module vector_credit_scheduler -GLANES=1 -GDEPTH=1 -GSLOTS=1 $(VECTOR_SCHEDULER_RTL)
+
+synth-vector-scheduler:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/selector-synth.log -p 'read_slang --top vector_credit_scheduler $(VECTOR_SCHEDULER_RTL); synth -top vector_credit_scheduler -noabc; check -assert; stat'
+
+formal-vector-scheduler:
+	$(SBY) -f --prefix $(BUILD)/selector-proof vector_scheduler.sby
+
+$(BUILD)/selector-wave.hex: $(VECTOR_SCHEDULER_MODEL)
+	mkdir -p $(BUILD)
+	$(PYTHON) -B vector_scheduler_vectors.py $@ --cycles 0
+
+waveform-vector-scheduler: $(BUILD)/selector-main.vvp $(BUILD)/selector-wave.hex
+	$(VVP) $< +tape=$(BUILD)/selector-wave.hex +wave=$(BUILD)/vector-scheduler.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/vector-scheduler.vcd vector-scheduler-waveform.svg \
+		--start 6 --end 74 --title 'Vector scheduler · A blocked class holds its head while another class books' \
+		--signal '$(VECTOR_SCHEDULER_TB).clk=Clock' \
+		--signal '$(VECTOR_SCHEDULER_TB).queue_depth=FIFO depths (packed)' \
+		--signal '$(VECTOR_SCHEDULER_TB).credit_eligible=Payable lanes (mask)' \
+		--signal '$(VECTOR_SCHEDULER_TB).dut.issue=Native booking' \
+		--signal '$(VECTOR_SCHEDULER_TB).advances=Virtual rounds charged' \
+		--signal '$(VECTOR_SCHEDULER_TB).g_valid=Grant valid' \
+		--signal '$(VECTOR_SCHEDULER_TB).g_ready=Grant ready' \
+		--signal '$(VECTOR_SCHEDULER_TB).g_tag=Grant tag' \
+		--signal '$(VECTOR_SCHEDULER_TB).r_valid=Return valid' \
+		--signal '$(VECTOR_SCHEDULER_TB).a_valid=Return verdict valid' \
+		--signal '$(VECTOR_SCHEDULER_TB).a_status=Return status (when valid)' \
+		--signal '$(VECTOR_SCHEDULER_TB).used_port_bytes=Owned port bytes'

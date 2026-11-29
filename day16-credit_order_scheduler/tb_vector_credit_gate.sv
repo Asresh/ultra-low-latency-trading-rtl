@@ -37,6 +37,11 @@ module tb_vector_credit_gate #(
     wire [LANES*DESC_W-1:0] used_lane_descriptors;
     wire [LANES*BYTE_W-1:0] used_lane_bytes;
     wire [SLOTS-1:0] active_slots;
+    wire [SLOTS-1:0] bookable_slots,exhausted_slots;
+    wire [DESC_W-1:0] effective_port_descriptors;
+    wire [BYTE_W-1:0] effective_port_bytes;
+    wire [LANES*DESC_W-1:0] effective_lane_descriptors;
+    wire [LANES*BYTE_W-1:0] effective_lane_bytes;
 
     vector_credit_gate #(.LANES(LANES),.SLOTS(SLOTS),.DESC_W(DESC_W),.BYTE_W(BYTE_W),
         .GEN_W(GEN_W),.RUN_W(RUN_W),.DATA_W(DATA_W),.PORT_DESCRIPTORS(4'd8),.PORT_BYTES(8'd30),

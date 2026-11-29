@@ -108,6 +108,7 @@ class Input:
     ready: int = 0
     report_ready: bool = True
     cfg_report_ready: bool = True
+    pause_ports: int = 0
 
     def words(self):
         cfg = self.config or Configuration(0,0,0)
@@ -239,8 +240,9 @@ class Sample:
 class ReplayJournal:
     """The deque retains immutable packets; a Subscriber can outlive deque eviction."""
 
-    def __init__(self,geometry):
+    def __init__(self,geometry,one_shot_port=None):
         self.g = geometry
+        self.one_shot_port = one_shot_port
         self.reset(0)
 
     def reset(self,epoch,seed=0):
@@ -318,9 +320,11 @@ class ReplayJournal:
             if event:
                 if request.ready >> port & 1:
                     lane.consume(event,self.g.limit)
-            elif lane.enabled and lane.desired < self.earliest:
+                    if port == self.one_shot_port and event.last:
+                        lane.enabled = False
+            elif lane.enabled and not (request.pause_ports >> port & 1) and lane.desired < self.earliest:
                 lane.active = Gap(lane.desired,self.earliest)
-            elif lane.enabled and lane.desired < self.next_sequence:
+            elif lane.enabled and not (request.pause_ports >> port & 1) and lane.desired < self.next_sequence:
                 lane.active = self.packets[lane.desired-self.earliest]
         if request.report_ready:
             self.report = None

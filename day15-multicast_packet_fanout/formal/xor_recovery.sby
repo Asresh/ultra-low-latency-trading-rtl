@@ -1,0 +1,24 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 16
+examples: mode cover
+examples: depth 16
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_XOR_RECOVERY --top multicast_xor_recovery -G MEMBERS=2 -G BUS_BYTES=1 -G MAX_BYTES=2 -G SEQ_W=3 -G GEN_W=2 multicast_xor_recovery.sv
+prep -top multicast_xor_recovery
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../multicast_xor_recovery.sv

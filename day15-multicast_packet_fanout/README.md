@@ -9,6 +9,20 @@ The [subscriber-policy top](subscriber_policy.md) adds per-group mandatory and o
 
 The [sequenced replay journal](replay_journal.md) retains a bounded packet history and lets independent subscribers catch up or receive precise gap notices. Its [checked waveform](docs/replay_waveform.svg) shows a held packet surviving journal eviction while a healthy subscriber continues.
 
+The [peer-scoped repair journal](targeted-repair.md) batches NACKs
+for the same retained sequence and fetches it once through a private
+cursor. Only the requesting sessions receive packet or miss records.
+The guide includes two checked timing traces and the live-port
+composition contract.
+
+The [atomic membership journal](membership-recovery.md) drains the
+named ports, publishes their new bindings together, and can checkpoint
+acknowledged cursors for recovery with a sealed retained journal.
+
+The [ordered repair receiver](receiver-repair.md) combines live and
+repaired frames, paces requests for missing ranges, and keeps
+retention loss visible until the consumer can recover.
+
 ## Where it fits
 
 An FPGA market-data path can classify an incoming packet and send a copy of the
@@ -150,6 +164,13 @@ payloads before regenerating the SVG.
 ```sh
 make waveform
 ```
+
+## CRC-qualified local parity repair
+
+The optional [XOR recovery engine](xor-recovery.md) repairs a single missing
+packet from a validated cohort. Its native integration delivers the recovered
+frame into the ordered multicast receive window and preserves later packets
+behind that gap until the candidate has passed both CRC and padding checks.
 
 ## Build and verify
 

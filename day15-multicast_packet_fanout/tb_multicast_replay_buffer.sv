@@ -48,7 +48,7 @@ module tb_multicast_replay_buffer #(
     multicast_replay_buffer #(
         .PORTS(PORTS),.RETAIN(RETAIN),.MAX_BEATS(MAX_BEATS),.DATA_BYTES(DATA_BYTES),
         .SEQUENCE_W(SEQUENCE_W),.EPOCH_W(EPOCH_W),.TAG_W(TAG_W)
-    ) dut (.*);
+    ) dut (.pause_ports({PORTS{1'b0}}),.*);
 
     integer stimulus, observed, parse_count, cycle = 0;
     string input_path, capture_path, wave_path;

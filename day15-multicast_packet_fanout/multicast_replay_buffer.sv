@@ -11,6 +11,8 @@ module multicast_replay_buffer #(
     parameter integer SEQUENCE_W = 48,
     parameter integer EPOCH_W = 16,
     parameter integer TAG_W = 16,
+    parameter integer ONE_SHOT_PORT = -1,
+    parameter bit ENABLE_PAUSE = 0,
     localparam integer DATA_W = 8*DATA_BYTES,
     localparam integer PORT_W = $clog2(PORTS+1),
     localparam integer SLOTS = RETAIN+PORTS+1,
@@ -65,7 +67,8 @@ module multicast_replay_buffer #(
     output wire exhausted,
     output wire [PORTS*32-1:0] delivered_packets,
     output wire [PORTS*32-1:0] gap_events,
-    output wire [PORTS*SEQUENCE_W-1:0] lost_packets
+    output wire [PORTS*SEQUENCE_W-1:0] lost_packets,
+    input wire [PORTS-1:0] pause_ports
 );
     localparam integer SLOT_W = $clog2(SLOTS);
     localparam integer HIST_W = RETAIN > 1 ? $clog2(RETAIN) : 1;
@@ -300,7 +303,8 @@ module multicast_replay_buffer #(
             end else if (change && port_select == KEY) begin
                 subscribed[port_id] <= cfg_op != DETACH;
                 desired[port_id] <= target;
-            end else if (mode[port_id] == IDLE && subscribed[port_id]) begin
+            end else if (mode[port_id] == IDLE && subscribed[port_id] &&
+                         (!ENABLE_PAUSE || !pause_ports[port_id])) begin
                 if (wanted < earliest_sequence) begin
                     mode[port_id] <= GAP;
                     resume[port_id] <= earliest_sequence;
@@ -313,11 +317,15 @@ module multicast_replay_buffer #(
                 if (at_gap) begin
                     mode[port_id] <= IDLE;
                     desired[port_id] <= resume[port_id];
+                    if (port_id == ONE_SHOT_PORT)
+                        subscribed[port_id] <= 0;
                     gaps <= increment(gaps);
                     lost <= total_lost[SEQUENCE_W] ? '1 : total_lost[SEQUENCE_W-1:0];
                 end else if (m_last[port_id]) begin
                     mode[port_id] <= IDLE;
                     desired[port_id] <= wanted+1'b1;
+                    if (port_id == ONE_SHOT_PORT)
+                        subscribed[port_id] <= 0;
                     sent <= increment(sent);
                 end else begin
                     cursor[port_id] <= beat+1'b1;

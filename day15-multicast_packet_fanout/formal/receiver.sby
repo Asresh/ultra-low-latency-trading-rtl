@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 14
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top multicast_repair_receiver -D FORMAL_RECEIVER -G WINDOW=2 -G RETRY_CYCLES=2 -G MAX_BEATS=2 -G DATA_BYTES=1 -G SEQUENCE_W=4 -G EPOCH_W=2 -G SESSION_W=2 -G TAG_W=2 multicast_repair_receiver.sv
+prep -top multicast_repair_receiver
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../multicast_repair_receiver.sv

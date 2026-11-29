@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 14
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top multicast_repair_coordinator -D FORMAL_REPAIR -G PEERS=2 -G ENTRIES=2 -G COALESCE_CYCLES=2 -G MAX_BEATS=2 -G DATA_BYTES=1 -G SEQUENCE_W=3 -G EPOCH_W=2 -G SESSION_W=2 -G TAG_W=2 multicast_repair_coordinator.sv
+prep -top multicast_repair_coordinator
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../multicast_repair_coordinator.sv

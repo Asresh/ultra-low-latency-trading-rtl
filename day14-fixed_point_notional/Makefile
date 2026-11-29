@@ -196,3 +196,58 @@ fx-waveform: $(BUILD)/fx-main.vvp $(BUILD)/fx-main.hex
 		--signal '$(FX_TB).m_tag=Result tag' --signal '$(FX_TB).m_epoch=Pinned result epoch' \
 		--signal '$(FX_TB).m_status=Conversion status' --signal '$(FX_TB).m_hops=Route hops' \
 		--signal '$(FX_TB).m_amount=Signed cash amount'
+
+SPLIT_RTL := cash_variable_divider.sv cash_split_allocator.sv
+SPLIT_TB := tb_cash_split_allocator
+.PHONY: split-test split-lint split-synth split-formal split-waveform
+test: split-test
+lint: split-lint
+synth: split-synth
+formal: split-formal
+waveform: split-waveform
+
+define split_case
+$(BUILD)/cash-$(1).vvp: $(SPLIT_TB).sv $(SPLIT_RTL) | $(BUILD)
+	$(IVERILOG) -g2012 -s $(SPLIT_TB) -P$(SPLIT_TB).ROWS=$(2) \
+		-P$(SPLIT_TB).AMOUNT_W=$(3) -P$(SPLIT_TB).WEIGHT_W=$(4) -o $$@ $$^
+$(BUILD)/cash-$(1).txt: cash_split_vectors.py cash_split_model.py | $(BUILD)
+	$(PYTHON) -B cash_split_vectors.py $$@ --rows $(2) --amount $(3) --weight $(4) --seed $(5)
+.PHONY: cash-$(1)
+cash-$(1): $(BUILD)/cash-$(1).vvp $(BUILD)/cash-$(1).txt
+	$(VVP) $$< +tape=$(BUILD)/cash-$(1).txt
+endef
+
+$(eval $(call split_case,main,8,65,16,70331))
+$(eval $(call split_case,solo,1,17,9,71921))
+$(eval $(call split_case,odd,5,65,8,32931))
+
+split-test: cash-main cash-solo cash-odd
+
+split-lint:
+	$(VERILATOR) --lint-only -Wall --top-module cash_split_allocator $(SPLIT_RTL)
+
+split-synth: | $(BUILD)
+	$(YOSYS) -q -Q -m slang -l $(BUILD)/cash-split-synth.log -p 'read_slang --top cash_split_allocator $(SPLIT_RTL); synth -top cash_split_allocator -noabc; check -assert; stat'
+
+split-formal: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/cash-split-proof cash_split.sby
+
+split-waveform: $(BUILD)/cash-main.vvp
+	$(PYTHON) -B cash_split_vectors.py $(BUILD)/cash-wave.txt --rows 8 --amount 65 --weight 16 --cases 0 --seed 70331
+	$(VVP) $< +tape=$(BUILD)/cash-wave.txt +wave=$(BUILD)/cash-split.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cash-split.vcd cash-split-waveform.svg \
+		--start 2500 --end 2920 --title 'Cash allocation · Stable row transfers conserve the signed total' \
+		--signal '$(SPLIT_TB).m_valid=Allocation valid' --signal '$(SPLIT_TB).m_ready=Allocation ready' \
+		--signal '$(SPLIT_TB).m_index=Beneficiary row' --signal '$(SPLIT_TB).m_remainder=Exact remainder' \
+		--signal '$(SPLIT_TB).m_rounding_unit=Residual share awarded' \
+		--signal '$(SPLIT_TB).m_allocation=Signed allocation (two’s complement)' \
+		--signal '$(SPLIT_TB).m_last=Last allocation' --signal '$(SPLIT_TB).done_valid=Audit result'
+
+$(BUILD)/cash-link.vvp: $(SPLIT_RTL) fx_cash_converter.sv tb_fx_cash_split_link.sv | $(BUILD)
+	$(IVERILOG) -g2012 -s tb_fx_cash_split_link -o $@ $^
+
+.PHONY: split-test-link
+split-test: split-test-link
+
+split-test-link: $(BUILD)/cash-link.vvp
+	$(VVP) $<

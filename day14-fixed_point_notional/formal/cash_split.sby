@@ -1,0 +1,24 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 28
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top cash_split_allocator -D FORMAL_CASH_SPLIT -G ROWS=2 -G AMOUNT_W=4 -G WEIGHT_W=2 -G BENEFICIARY_W=2 cash_variable_divider.sv cash_split_allocator.sv
+prep -top cash_split_allocator
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../cash_variable_divider.sv
+../cash_split_allocator.sv

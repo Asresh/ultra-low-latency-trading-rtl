@@ -3,3 +3,5 @@ fixed_point_notional.sv
 notional_pair.sv
 tiered_fee_settlement.sv
 fx_cash_converter.sv
+cash_variable_divider.sv
+cash_split_allocator.sv

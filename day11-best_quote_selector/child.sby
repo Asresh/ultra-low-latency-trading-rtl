@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 11
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top quote_child_coordinator -D FORMAL_CHILD -G INSTRUMENTS=1 -G VENUES=2 -G BUNDLES=2 -G RES_SLOTS=2 -G TOKEN_W=2 -G RUN_W=2 -G PROOF_W=2 -G TAG_W=2 -G PRICE_W=3 -G QTY_W=3 -G FEE_W=2 -G SEQ_W=2 -G TIME_W=4 quote_child_coordinator.sv
+prep -top quote_child_coordinator
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+quote_child_coordinator.sv

@@ -149,6 +149,23 @@ Run `make test-sweep` for cycle-by-cycle comparisons on the four quote-store geo
 
 See the [reservation and grant contract, checked failure races, and waveform](reservation.md). Run `make test-reservation` for exact comparisons across the four quote geometries.
 
+The [child dispatch coordinator](child-dispatch.md) connects directly to a
+qualified reservation grant. It sends each child over its own venue lane,
+fences uncertain sends, and reports confirmed fills and unsent expiry at
+the parent level. The guide includes the native handoff test and its
+simulation waveform.
+
+## Generation-fenced venue recovery
+
+The optional venue-epoch top excludes a disconnected or gapped feed while healthy venues remain queryable. It publishes a complete CRC-checked image for the recovering venue and returns the exact source epochs sampled by the native BBO pipeline. [Recovery contract, live-feed use case and checked waveform](venue-epoch.md)
+
+## Weighted midpoint consensus
+
+The optional [consensus selector](quote-consensus.md) computes exact weighted
+midpoint quartiles from the native quote store. It qualifies the reference
+against independent inlier-count and trust-weight thresholds, preserving the
+sampled policy and diagnostic masks through output backpressure.
+
 ## Reproduce
 
 Use Python 3.9+, Icarus Verilog, Verilator, and Yosys.

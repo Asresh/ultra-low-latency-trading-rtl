@@ -1,0 +1,28 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 16
+examples: mode cover
+examples: depth 16
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_VENUE_EPOCH --top quote_venue_epoch_selector -G INSTRUMENTS=1 -G VENUES=2 -G PRICE_W=2 -G QTY_W=2 -G TIME_W=3 -G SEQ_W=3 -G TAG_W=2 -G EPOCH_W=2 quote_venue_epoch_store.sv quote_reduce_side.sv quote_bbo.sv quote_venue_epoch_selector.sv
+prep -top quote_venue_epoch_selector
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+quote_venue_epoch_store.sv
+quote_reduce_side.sv
+quote_bbo.sv
+quote_venue_epoch_selector.sv
+quote_codes.svh

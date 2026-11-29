@@ -12,7 +12,7 @@ smtbmc boolector
 
 [script]
 plugin -i slang
-read_slang -I. --top drop_copy_settlement -D FORMAL_SETTLEMENT -G NAMESPACES=2 -G SLOTS=2 drop_copy_settlement.sv
+read_slang -I. --top drop_copy_settlement -D FORMAL_SETTLEMENT -G NAMESPACES=2 -G SLOTS=2 drop_copy_settlement_core.sv drop_copy_settlement.sv
 prep -top drop_copy_settlement
 memory_map
 setundef -undriven -anyseq
@@ -20,5 +20,6 @@ opt
 check -assert
 
 [files]
+drop_copy_settlement_core.sv
 drop_copy_settlement.sv
 reconcile_defs.svh

@@ -129,6 +129,10 @@ The [matched settlement projection](settlement-projection.md) turns
 definitive native fills and busts into exact per-namespace exposure.
 It retains execution fingerprints across evidence epoch changes.
 
+The [settlement checkpoint top](settlement-checkpoint.md) exports
+native lifecycle state and restores a checked image through an
+inactive bank with a revision fence.
+
 ## From the RTL simulation
 
 ![SystemVerilog drop-copy reconciliation showing a held staging report, successful pairing, and a quantity and price conflict](waveform.svg)

@@ -167,6 +167,7 @@ investigation-waveform: $(BUILD)/investigator-3.vvp
 		--signal 'tb_drop_copy_investigator.m_record_index=Diagnostic record' \
 		--signal 'tb_drop_copy_investigator.namespace_incidents=Incident bitmap'
 
+SETTLEMENT_RTL := drop_copy_settlement_core.sv drop_copy_settlement.sv
 SETTLEMENT_TB := tb_drop_copy_settlement
 .PHONY: test-settlement lint-settlement synth-settlement formal-settlement waveform-settlement
 test: test-settlement
@@ -176,7 +177,7 @@ formal: formal-settlement
 waveform: waveform-settlement
 
 define settlement_case
-build/settlement-$(1).vvp: $(SETTLEMENT_TB).sv drop_copy_settlement.sv reconcile_defs.svh | build
+build/settlement-$(1).vvp: $(SETTLEMENT_TB).sv $(SETTLEMENT_RTL) reconcile_defs.svh | build
 	$(IVERILOG) -g2012 -I. -s $(SETTLEMENT_TB) -P$(SETTLEMENT_TB).NAMESPACES=$(2) \
 		-P$(SETTLEMENT_TB).SLOTS=$(3) -o $$@ $$(filter %.sv,$$^)
 build/settlement-$(1).hex: settlement_vectors.py settlement_model.py | build
@@ -190,17 +191,17 @@ $(eval $(call settlement_case,main,3,6,19017))
 $(eval $(call settlement_case,solo,1,2,22071))
 $(eval $(call settlement_case,odd,4,9,12277))
 
-build/settlement-native.vvp: tb_native_drop_copy_settlement.sv drop_copy_settlement.sv drop_copy_reconciliation.sv reconcile_defs.svh | build
+build/settlement-native.vvp: tb_native_drop_copy_settlement.sv $(SETTLEMENT_RTL) drop_copy_reconciliation.sv reconcile_defs.svh | build
 	$(IVERILOG) -g2012 -I. -s tb_native_drop_copy_settlement -o $@ $(filter %.sv,$^)
 
 test-settlement: settlement-main settlement-solo settlement-odd build/settlement-native.vvp
 	$(VVP) build/settlement-native.vvp
 
 lint-settlement:
-	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_settlement drop_copy_settlement.sv
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_settlement $(SETTLEMENT_RTL)
 
 synth-settlement: | build
-	$(YOSYS) -Q -q -m slang -l build/settlement-synth.log -p 'read_slang -I. --top drop_copy_settlement drop_copy_settlement.sv; synth -top drop_copy_settlement -noabc; check -assert; stat'
+	$(YOSYS) -Q -q -m slang -l build/settlement-synth.log -p 'read_slang -I. --top drop_copy_settlement $(SETTLEMENT_RTL); synth -top drop_copy_settlement -noabc; check -assert; stat'
 
 formal-settlement: | build
 	$(SBY) -f --prefix build/settlement-formal settlement.sby
@@ -224,3 +225,44 @@ test-settlement: test-settlement-archive
 test-settlement-archive: test-investigator
 	$(PYTHON) -B settlement_archive.py build/investigator-3/hardware.dca \
 		--seal build/investigator-3/hardware.seal.json --slots 12 --include-rows > build/settlement-archive.json
+
+CHECKPOINT_RTL := drop_copy_settlement_core.sv drop_copy_settlement_checkpoint.sv
+.PHONY: test-settlement-checkpoint lint-settlement-checkpoint synth-settlement-checkpoint formal-settlement-checkpoint waveform-settlement-checkpoint
+test: test-settlement-checkpoint
+lint: lint-settlement-checkpoint
+synth: synth-settlement-checkpoint
+formal: formal-settlement-checkpoint
+waveform: waveform-settlement-checkpoint
+
+build/settlement-checkpoint.vvp: tb_drop_copy_settlement_checkpoint.sv $(CHECKPOINT_RTL) reconcile_defs.svh | build
+	$(IVERILOG) -g2012 -I. -s tb_drop_copy_settlement_checkpoint -o $@ $(filter %.sv,$^)
+
+build/checkpoint-fixture.hex: settlement_checkpoint_image.py settlement_model.py | build
+	$(PYTHON) -B settlement_checkpoint_image.py fixture $@
+
+test-settlement-checkpoint: build/settlement-checkpoint.vvp build/checkpoint-fixture.hex
+	$(VVP) $< +fixture=build/checkpoint-fixture.hex +capture=build/checkpoint-test.hex
+	$(PYTHON) -B settlement_checkpoint_image.py check build/checkpoint-test.hex build/native-checkpoint.dcs
+
+lint-settlement-checkpoint:
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_settlement_checkpoint $(CHECKPOINT_RTL)
+
+synth-settlement-checkpoint: | build
+	$(YOSYS) -Q -q -m slang -l build/settlement-checkpoint-synth.log -p 'read_slang -I. --top drop_copy_settlement_checkpoint $(CHECKPOINT_RTL); synth -top drop_copy_settlement_checkpoint -noabc; check -assert; stat'
+
+formal-settlement-checkpoint: | build
+	$(SBY) -f --prefix build/settlement-checkpoint-formal settlement_checkpoint.sby
+
+waveform-settlement-checkpoint: build/settlement-checkpoint.vvp build/checkpoint-fixture.hex
+	$(VVP) $< +fixture=build/checkpoint-fixture.hex +capture=build/checkpoint-wave.hex +wave=build/checkpoint-live.vcd
+	$(PYTHON) -B settlement_checkpoint_image.py check build/checkpoint-wave.hex build/wave-checkpoint.dcs
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/checkpoint-live.vcd settlement-checkpoint-waveform.svg \
+		--start 500 --end 970 --title 'Settlement image · A concurrent bust fences a stale restore' \
+		--signal 'tb_drop_copy_settlement_checkpoint.admin_valid=Restore request' \
+		--signal 'tb_drop_copy_settlement_checkpoint.load_valid=Image row' \
+		--signal 'tb_drop_copy_settlement_checkpoint.revision=Live revision' \
+		--signal 'tb_drop_copy_settlement_checkpoint.s_valid=Native diagnostic' \
+		--signal 'tb_drop_copy_settlement_checkpoint.dut.active=Selected ledger bank' \
+		--signal 'tb_drop_copy_settlement_checkpoint.done_status=Restore verdict' \
+		--signal 'tb_drop_copy_settlement_checkpoint.done_valid=Receipt valid' \
+		--signal 'tb_drop_copy_settlement_checkpoint.position=Packed live positions'

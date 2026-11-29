@@ -75,6 +75,92 @@ module vector_credit_gate #(
     output wire [LANES*DESC_W-1:0] effective_lane_descriptors,
     output wire [LANES*BYTE_W-1:0] effective_lane_bytes
 );
+
+    localparam integer ROW_W=2+LANE_W+RUN_W+GEN_W+2*DESC_W+2*BYTE_W;
+    wire [ROW_W-1:0] unused_inspect_row;
+    vector_credit_ledger_core #(
+        .LANES(LANES),.SLOTS(SLOTS),.DESC_W(DESC_W),.BYTE_W(BYTE_W),.GEN_W(GEN_W),.RUN_W(RUN_W),
+        .DATA_W(DATA_W),.PORT_DESCRIPTORS(PORT_DESCRIPTORS),.PORT_BYTES(PORT_BYTES),
+        .LANE_DESCRIPTORS(LANE_DESCRIPTORS),.LANE_BYTES(LANE_BYTES)
+    ) core (.inspect_slot(SLOT_W'(0)),.inspect_row(unused_inspect_row),.*);
+endmodule
+
+/* verilator lint_off DECLFILENAME */
+module vector_credit_ledger_core #(
+    parameter integer LANES = 3,
+    parameter integer SLOTS = 9,
+    parameter integer DESC_W = 6,
+    parameter integer BYTE_W = 12,
+    parameter integer GEN_W = 12,
+    parameter integer RUN_W = 12,
+    parameter integer DATA_W = 64,
+    parameter logic [DESC_W-1:0] PORT_DESCRIPTORS = DESC_W'(12),
+    parameter logic [BYTE_W-1:0] PORT_BYTES = BYTE_W'(2048),
+    parameter logic [LANES*DESC_W-1:0] LANE_DESCRIPTORS = {LANES{DESC_W'(6)}},
+    parameter logic [LANES*BYTE_W-1:0] LANE_BYTES = {LANES{BYTE_W'(1024)}},
+    localparam integer LANE_W = $clog2(LANES+1),
+    localparam integer SLOT_W = $clog2(SLOTS+1),
+    localparam integer ROW_W=2+LANE_W+RUN_W+GEN_W+2*DESC_W+2*BYTE_W
+) (
+    input wire clk,
+    input wire rst,
+
+    input wire s_valid,
+    output wire s_ready,
+    input wire [SLOT_W-1:0] s_slot,
+    input wire [LANE_W-1:0] s_lane,
+    input wire [RUN_W-1:0] s_run,
+    input wire [DESC_W-1:0] s_descriptors,
+    input wire [BYTE_W-1:0] s_bytes,
+    input wire [15:0] s_tag,
+    input wire [DATA_W-1:0] s_payload,
+
+    output wire g_valid,
+    input wire g_ready,
+    output logic [2:0] g_status,
+    output logic [SLOT_W-1:0] g_slot,
+    output logic [LANE_W-1:0] g_lane,
+    output logic [RUN_W-1:0] g_run,
+    output logic [GEN_W-1:0] g_generation,
+    output logic [DESC_W-1:0] g_descriptors,
+    output logic [BYTE_W-1:0] g_bytes,
+    output logic [15:0] g_tag,
+    output logic [DATA_W-1:0] g_payload,
+    output logic [3:0] g_blocked,
+
+    input wire r_valid,
+    output wire r_ready,
+    input wire [SLOT_W-1:0] r_slot,
+    input wire [RUN_W-1:0] r_run,
+    input wire [GEN_W-1:0] r_generation,
+    input wire [1:0] r_mask,
+    input wire [DESC_W-1:0] r_descriptor_total,
+    input wire [BYTE_W-1:0] r_byte_total,
+    input wire [15:0] r_tag,
+    output wire a_valid,
+    input wire a_ready,
+    output logic [2:0] a_status,
+    output logic [SLOT_W-1:0] a_slot,
+    output logic [RUN_W-1:0] a_run,
+    output logic [GEN_W-1:0] a_generation,
+    output logic [15:0] a_tag,
+    output logic [DESC_W-1:0] a_released_descriptors,
+    output logic [BYTE_W-1:0] a_released_bytes,
+    output logic a_closed,
+
+    output logic [DESC_W-1:0] used_port_descriptors,
+    output logic [BYTE_W-1:0] used_port_bytes,
+    output wire [LANES*DESC_W-1:0] used_lane_descriptors,
+    output wire [LANES*BYTE_W-1:0] used_lane_bytes,
+    output logic [SLOTS-1:0] active_slots,
+    output wire [SLOTS-1:0] bookable_slots,exhausted_slots,
+    output wire [DESC_W-1:0] effective_port_descriptors,
+    output wire [BYTE_W-1:0] effective_port_bytes,
+    output wire [LANES*DESC_W-1:0] effective_lane_descriptors,
+    output wire [LANES*BYTE_W-1:0] effective_lane_bytes,
+    input wire [SLOT_W-1:0] inspect_slot,
+    output wire [ROW_W-1:0] inspect_row
+);
     localparam integer SLOT_INDEX_W = SLOTS>1 ? $clog2(SLOTS) : 1;
     localparam integer LANE_INDEX_W = LANES>1 ? $clog2(LANES) : 1;
     localparam logic [2:0] GRANTED = 0, BAD_REQUEST = 1, OCCUPIED = 2, EXHAUSTED = 3, NO_CREDIT = 4;
@@ -91,6 +177,15 @@ module vector_credit_gate #(
 
     logic [DESC_W-1:0] lane_d [0:LANES-1];
     logic [BYTE_W-1:0] lane_b [0:LANES-1];
+
+    wire inspect_legal=int'(inspect_slot)<SLOTS;
+    wire [SLOT_INDEX_W-1:0] inspect_at=inspect_legal ? SLOT_INDEX_W'(inspect_slot) : '0;
+    wire inspect_active=inspect_legal && active_slots[inspect_at];
+    assign inspect_row=inspect_active ?
+        {1'b1,published[inspect_at],LANE_W'(owner[inspect_at]),run_id[inspect_at],generations[inspect_at],
+         allocated_d[inspect_at],allocated_b[inspect_at],progress_d[inspect_at],progress_b[inspect_at]} :
+        {1'b0,1'b0,LANE_W'(0),RUN_W'(0),inspect_legal ? generations[inspect_at] : GEN_W'(0),
+         DESC_W'(0),BYTE_W'(0),DESC_W'(0),BYTE_W'(0)};
 
     assign g_valid = !rst && pending_grant;
     assign s_ready = !rst && (!pending_grant || g_ready);
@@ -259,5 +354,7 @@ module vector_credit_gate #(
     end
 `endif
 endmodule
+
+/* verilator lint_on DECLFILENAME */
 
 `default_nettype wire

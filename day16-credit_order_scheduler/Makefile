@@ -378,3 +378,79 @@ frame-waveform: $(BUILD)/frame-main.vvp
 		--signal '$(FRAME_TB).owned_descriptors=Owned descriptors' \
 		--signal '$(FRAME_TB).owned_bytes=Owned bytes' \
 		--signal '$(FRAME_TB).log_valid=Local outcome valid'
+
+CHECKPOINT := vector_credit_checkpoint
+CHECKPOINT_RTL := $(VECTOR_RTL) $(CHECKPOINT).sv vector_credit_checkpoint_gate.sv
+CHECKPOINT_TB := tb_vector_credit_checkpoint
+CHECKPOINT_NATIVE := tb_native_vector_checkpoint
+CHECKPOINT_MODELS := vector_checkpoint_vectors.py vector_credit_model.py vector_credit_vectors.py
+CHECKPOINT_CASES := checkpoint-main checkpoint-solo checkpoint-wide
+.PHONY: test-checkpoint lint-checkpoint synth-checkpoint formal-checkpoint waveform-checkpoint $(CHECKPOINT_CASES)
+
+test: test-checkpoint
+lint: lint-checkpoint
+synth: synth-checkpoint
+formal: formal-checkpoint
+waveform: waveform-checkpoint
+
+define checkpoint_case
+build/checkpoint-$(1).vvp: $(CHECKPOINT).sv $(CHECKPOINT_TB).sv vector_checkpoint_check.svh | build
+	$(IVERILOG) -g2012 -I. -s $(CHECKPOINT_TB) -P$(CHECKPOINT_TB).LANES=$(2) \
+		-P$(CHECKPOINT_TB).SLOTS=$(3) -o $$@ $$(filter %.sv,$$^)
+
+build/checkpoint-$(1).hex: $(CHECKPOINT_MODELS) | build
+	$(PYTHON) -B vector_checkpoint_vectors.py $$@ --lanes $(2) --slots $(3) --seed $(4)
+
+checkpoint-$(1): build/checkpoint-$(1).vvp build/checkpoint-$(1).hex
+	$(VVP) $$< +tape=build/checkpoint-$(1).hex
+endef
+
+$(eval $(call checkpoint_case,main,3,7,16383))
+$(eval $(call checkpoint_case,solo,1,1,16517))
+$(eval $(call checkpoint_case,wide,5,9,16829))
+
+build/checkpoint-native.vvp: $(CHECKPOINT_RTL) $(CHECKPOINT_NATIVE).sv vector_checkpoint_check.svh | build
+	$(IVERILOG) -g2012 -I. -s $(CHECKPOINT_NATIVE) -o $@ $(filter %.sv,$^)
+
+build/checkpoint-native.hex: $(CHECKPOINT_MODELS) | build
+	$(PYTHON) -B vector_checkpoint_vectors.py $@ --native
+
+test-checkpoint: $(CHECKPOINT_CASES) build/checkpoint-native.vvp build/checkpoint-native.hex
+	$(VVP) build/checkpoint-native.vvp +tape=build/checkpoint-native.hex
+
+lint-checkpoint:
+	$(VERILATOR) --lint-only -Wall --top-module vector_credit_checkpoint_gate $(CHECKPOINT_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module vector_credit_checkpoint_gate \
+		-GLANES=1 -GSLOTS=1 -GDRAIN_MAX=1 -GID_W=1 $(CHECKPOINT_RTL)
+
+synth-checkpoint: | build
+	$(YOSYS) -Q -q -T -m slang -l build/credit-checkpoint-synth.log -p 'read_slang --top vector_credit_checkpoint_gate $(CHECKPOINT_RTL); synth -top vector_credit_checkpoint_gate -noabc; check -assert; stat'
+
+formal-checkpoint:
+	$(SBY) -f --prefix build/credit-checkpoint-proof vector_checkpoint.sby
+
+waveform-checkpoint: build/checkpoint-native.vvp build/checkpoint-native.hex ../scripts/render_vcd_waveform.py
+	$(VVP) $< +tape=build/checkpoint-native.hex +wave=build/credit-checkpoint-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/credit-checkpoint-native.vcd credit-checkpoint-waveform.svg \
+		--start 40 --end 380 --title 'Credit checkpoint · The ledger resumes while the recorder holds a frozen image' \
+		--signal '$(CHECKPOINT_NATIVE).cp_valid=Checkpoint request' \
+		--signal '$(CHECKPOINT_NATIVE).checkpoint_paused=New booking and returns paused' \
+		--signal '$(CHECKPOINT_NATIVE).g_valid=Native grant valid' \
+		--signal '$(CHECKPOINT_NATIVE).g_ready=Native grant ready' \
+		--signal '$(CHECKPOINT_NATIVE).image_valid=Frozen row valid' \
+		--signal '$(CHECKPOINT_NATIVE).image_ready=Recorder ready' \
+		--signal '$(CHECKPOINT_NATIVE).image_slot=Frozen row slot' \
+		--signal '$(CHECKPOINT_NATIVE).used_port_bytes=Live port bytes' \
+		--signal '$(CHECKPOINT_NATIVE).done_sum_b=Captured port bytes' \
+		--signal '$(CHECKPOINT_NATIVE).done_valid=Checkpoint receipt valid'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/credit-checkpoint-native.vcd credit-checkpoint-timeout.svg \
+		--start 665 --end 875 --title 'Credit checkpoint · Bounded drain cannot discard a held return acknowledgment' \
+		--signal '$(CHECKPOINT_NATIVE).cp_valid=Checkpoint request' \
+		--signal '$(CHECKPOINT_NATIVE).cp_id=Checkpoint identifier' \
+		--signal '$(CHECKPOINT_NATIVE).checkpoint_paused=New booking and returns paused' \
+		--signal '$(CHECKPOINT_NATIVE).a_valid=Native return acknowledgment valid' \
+		--signal '$(CHECKPOINT_NATIVE).a_ready=Native return acknowledgment ready' \
+		--signal '$(CHECKPOINT_NATIVE).r_ready=Native return request ready' \
+		--signal '$(CHECKPOINT_NATIVE).done_valid=Checkpoint receipt valid' \
+		--signal '$(CHECKPOINT_NATIVE).done_status=Checkpoint status' \
+		--signal '$(CHECKPOINT_NATIVE).image_valid=Frozen row valid'

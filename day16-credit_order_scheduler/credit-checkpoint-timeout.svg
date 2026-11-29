@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="555" viewBox="0 0 1160 555" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Credit checkpoint · Bounded drain cannot discard a held return acknowledgment</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Credit checkpoint · Bounded drain cannot discard a held return acknowledgment</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Checkpoint request</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Checkpoint identifier</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">New booking and returns…</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Native return acknowled…</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Native return acknowled…</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Native return request r…</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Checkpoint receipt valid</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Checkpoint status</text>
+<rect x="22" y="424" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="449.00" class="" text-anchor="start">Frozen row valid</text>
+<path class="ruler" d="M218.00 80V469"/>
+<text x="218.00" y="493.00" class="axis" text-anchor="middle">665</text>
+<path class="ruler" d="M369.50 80V469"/>
+<text x="369.50" y="493.00" class="axis" text-anchor="middle">700</text>
+<path class="ruler" d="M585.93 80V469"/>
+<text x="585.93" y="493.00" class="axis" text-anchor="middle">750</text>
+<path class="ruler" d="M802.36 80V469"/>
+<text x="802.36" y="493.00" class="axis" text-anchor="middle">800</text>
+<path class="ruler" d="M1018.79 80V469"/>
+<text x="1018.79" y="493.00" class="axis" text-anchor="middle">850</text>
+<path class="ruler" d="M1127.00 80V469"/>
+<text x="1127.00" y="493.00" class="axis" text-anchor="middle">875</text>
+<path class="trace" d="M218.00 111.00H326.21"/>
+<path class="edge" d="M326.21 111.00V89.00"/>
+<path class="trace" d="M326.21 89.00H369.50"/>
+<path class="edge" d="M369.50 89.00V111.00"/>
+<path class="trace" d="M369.50 111.00H802.36"/>
+<path class="edge" d="M802.36 111.00V89.00"/>
+<path class="trace" d="M802.36 89.00H845.64"/>
+<path class="edge" d="M845.64 89.00V111.00"/>
+<path class="trace" d="M845.64 111.00H1127.00"/>
+<path class="bus" d="M218.00 143.00L223.00 131.00H321.21L326.21 143.00L321.21 155.00H223.00Z"/>
+<text x="272.11" y="147.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M326.21 143.00L331.21 131.00H797.36L802.36 143.00L797.36 155.00H331.21Z"/>
+<text x="564.29" y="147.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M802.36 143.00L807.36 131.00H1122.00L1127.00 143.00L1122.00 155.00H807.36Z"/>
+<text x="964.68" y="147.00" class="value" text-anchor="middle">0x4</text>
+<path class="trace" d="M218.00 197.00H326.21"/>
+<path class="edge" d="M326.21 197.00V175.00"/>
+<path class="trace" d="M326.21 175.00H521.00"/>
+<path class="edge" d="M521.00 175.00V197.00"/>
+<path class="trace" d="M521.00 197.00H802.36"/>
+<path class="edge" d="M802.36 197.00V175.00"/>
+<path class="trace" d="M802.36 175.00H1040.43"/>
+<path class="edge" d="M1040.43 175.00V197.00"/>
+<path class="trace" d="M1040.43 197.00H1127.00"/>
+<path class="trace" d="M218.00 240.00H261.29"/>
+<path class="edge" d="M261.29 240.00V218.00"/>
+<path class="trace" d="M261.29 218.00H737.43"/>
+<path class="edge" d="M737.43 218.00V240.00"/>
+<path class="trace" d="M737.43 240.00H1127.00"/>
+<path class="trace" d="M218.00 283.00H715.79"/>
+<path class="edge" d="M715.79 283.00V261.00"/>
+<path class="trace" d="M715.79 261.00H759.07"/>
+<path class="edge" d="M759.07 261.00V283.00"/>
+<path class="trace" d="M759.07 283.00H1127.00"/>
+<path class="trace" d="M218.00 304.00H261.29"/>
+<path class="edge" d="M261.29 304.00V326.00"/>
+<path class="trace" d="M261.29 326.00H715.79"/>
+<path class="edge" d="M715.79 326.00V304.00"/>
+<path class="trace" d="M715.79 304.00H802.36"/>
+<path class="edge" d="M802.36 304.00V326.00"/>
+<path class="trace" d="M802.36 326.00H1040.43"/>
+<path class="edge" d="M1040.43 326.00V304.00"/>
+<path class="trace" d="M1040.43 304.00H1127.00"/>
+<path class="trace" d="M218.00 369.00H521.00"/>
+<path class="edge" d="M521.00 369.00V347.00"/>
+<path class="trace" d="M521.00 347.00H694.14"/>
+<path class="edge" d="M694.14 347.00V369.00"/>
+<path class="trace" d="M694.14 369.00H1127.00"/>
+<path class="bus" d="M218.00 401.00L223.00 389.00H516.00L521.00 401.00L516.00 413.00H223.00Z"/>
+<text x="369.50" y="405.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M521.00 401.00L526.00 389.00H1078.71L1083.71 401.00L1078.71 413.00H526.00Z"/>
+<text x="802.36" y="405.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M1083.71 401.00L1088.71 389.00H1122.00L1127.00 401.00L1122.00 413.00H1088.71Z"/>
+<text x="1105.36" y="405.00" class="value" text-anchor="middle">0x0</text>
+<path class="trace" d="M218.00 455.00H1083.71"/>
+<path class="edge" d="M1083.71 455.00V433.00"/>
+<path class="trace" d="M1083.71 433.00H1127.00"/>
+<text x="1127.00" y="519.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

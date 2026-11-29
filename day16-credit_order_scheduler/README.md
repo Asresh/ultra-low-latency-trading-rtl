@@ -110,6 +110,11 @@ descriptors and captured bytes at their respective ownership boundaries. The
 guide includes the native credit wiring, a gateway use case, and a measured
 packet trace.
 
+The [leased-credit checkpoint](credit-checkpoint.md) captures the native
+ownership table at a bounded drain point and independently recomputes
+descriptors and bytes from the captured leases. It releases the live ledger
+before sending the frozen image to a host recorder.
+
 ## Reproduce and verify
 
 Use Python 3, Icarus Verilog, Verilator, Yosys with its Slang plugin, and SymbiYosys with ABC and Boolector. An OSS CAD Suite installation provides the hardware tools. Put its tools on PATH and run each target from this directory.

@@ -1,0 +1,22 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 12
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top dma_fault_journal -D FORMAL_FAULT_JOURNAL -G BANKS=1 -G DEPTH=2 -G SEQ_W=2 -G DROP_W=2 dma_fault_journal.sv
+prep -top dma_fault_journal
+memory_map
+opt
+check -assert
+
+[files]
+dma_fault_journal.sv

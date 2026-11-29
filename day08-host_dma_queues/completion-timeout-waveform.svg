@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="469" viewBox="0 0 1160 469" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Day 08 · Partial host release moves the timeout to the surviving CQ slot</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Day 08 · Partial host release moves the timeout to the surviving CQ slot</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Bank 1 committed CQ tail</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Bank 1 released CQ head</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Notification bank</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Notification reason</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Oldest eligible slot age</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Notification valid</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Notification sink ready</text>
+<path class="ruler" d="M218.00 80V383"/>
+<text x="218.00" y="407.00" class="axis" text-anchor="middle">1840</text>
+<path class="ruler" d="M362.00 80V383"/>
+<text x="362.00" y="407.00" class="axis" text-anchor="middle">2000</text>
+<path class="ruler" d="M542.00 80V383"/>
+<text x="542.00" y="407.00" class="axis" text-anchor="middle">2200</text>
+<path class="ruler" d="M722.00 80V383"/>
+<text x="722.00" y="407.00" class="axis" text-anchor="middle">2400</text>
+<path class="ruler" d="M902.00 80V383"/>
+<text x="902.00" y="407.00" class="axis" text-anchor="middle">2600</text>
+<path class="ruler" d="M1127.00 80V383"/>
+<text x="1127.00" y="407.00" class="axis" text-anchor="middle">2850</text>
+<path class="bus" d="M218.00 100.00L223.00 88.00H289.50L294.50 100.00L289.50 112.00H223.00Z"/>
+<path class="bus" d="M294.50 100.00L299.50 88.00H541.50L546.50 100.00L541.50 112.00H299.50Z"/>
+<text x="420.50" y="104.00" class="value" text-anchor="middle">0xFFFFFFFF</text>
+<path class="bus" d="M546.50 100.00L551.50 88.00H1122.00L1127.00 100.00L1122.00 112.00H551.50Z"/>
+<text x="836.75" y="104.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M218.00 143.00L223.00 131.00H559.50L564.50 143.00L559.50 155.00H223.00Z"/>
+<text x="391.25" y="147.00" class="value" text-anchor="middle">0xFFFFFFFE</text>
+<path class="bus" d="M564.50 143.00L569.50 131.00H1117.50L1122.50 143.00L1117.50 155.00H569.50Z"/>
+<text x="843.50" y="147.00" class="value" text-anchor="middle">0xFFFFFFFF</text>
+<path class="bus" d="M1122.50 143.00L1124.00 131.00H1125.50L1127.00 143.00L1125.50 155.00H1124.00Z"/>
+<path class="bus" d="M218.00 186.00L223.00 174.00H1054.50L1059.50 186.00L1054.50 198.00H223.00Z"/>
+<text x="638.75" y="190.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M1059.50 186.00L1064.50 174.00H1122.00L1127.00 186.00L1122.00 198.00H1064.50Z"/>
+<text x="1093.25" y="190.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M218.00 229.00L223.00 217.00H1054.50L1059.50 229.00L1054.50 241.00H223.00Z"/>
+<text x="638.75" y="233.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M1059.50 229.00L1064.50 217.00H1122.00L1127.00 229.00L1122.00 241.00H1064.50Z"/>
+<text x="1093.25" y="233.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M218.00 272.00L223.00 260.00H1054.50L1059.50 272.00L1054.50 284.00H223.00Z"/>
+<text x="638.75" y="276.00" class="value" text-anchor="middle">0x19</text>
+<path class="bus" d="M1059.50 272.00L1064.50 260.00H1122.00L1127.00 272.00L1122.00 284.00H1064.50Z"/>
+<text x="1093.25" y="276.00" class="value" text-anchor="middle">0x37</text>
+<path class="trace" d="M218.00 326.00H1059.50"/>
+<path class="edge" d="M1059.50 326.00V304.00"/>
+<path class="trace" d="M1059.50 304.00H1104.50"/>
+<path class="edge" d="M1104.50 304.00V326.00"/>
+<path class="trace" d="M1104.50 326.00H1127.00"/>
+<path class="trace" d="M218.00 369.00H1100.00"/>
+<path class="edge" d="M1100.00 369.00V347.00"/>
+<path class="trace" d="M1100.00 347.00H1109.00"/>
+<path class="edge" d="M1109.00 347.00V369.00"/>
+<path class="trace" d="M1109.00 369.00H1127.00"/>
+<text x="1127.00" y="433.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="426" viewBox="0 0 1160 426" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Day 08 · Split AXI-Lite writes and revision-checked doorbells</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Day 08 · Split AXI-Lite writes and revision-checked doorbells</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">MMIO W valid</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">MMIO AW valid</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">MMIO B valid</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">MMIO B response</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Native doorbell valid</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Bank 0 SQ tail</text>
+<path class="ruler" d="M218.00 80V340"/>
+<text x="218.00" y="364.00" class="axis" text-anchor="middle">1755</text>
+<path class="ruler" d="M319.00 80V340"/>
+<text x="319.00" y="364.00" class="axis" text-anchor="middle">1800</text>
+<path class="ruler" d="M431.22 80V340"/>
+<text x="431.22" y="364.00" class="axis" text-anchor="middle">1850</text>
+<path class="ruler" d="M543.44 80V340"/>
+<text x="543.44" y="364.00" class="axis" text-anchor="middle">1900</text>
+<path class="ruler" d="M655.67 80V340"/>
+<text x="655.67" y="364.00" class="axis" text-anchor="middle">1950</text>
+<path class="ruler" d="M767.89 80V340"/>
+<text x="767.89" y="364.00" class="axis" text-anchor="middle">2000</text>
+<path class="ruler" d="M880.11 80V340"/>
+<text x="880.11" y="364.00" class="axis" text-anchor="middle">2050</text>
+<path class="ruler" d="M992.33 80V340"/>
+<text x="992.33" y="364.00" class="axis" text-anchor="middle">2100</text>
+<path class="ruler" d="M1127.00 80V340"/>
+<text x="1127.00" y="364.00" class="axis" text-anchor="middle">2160</text>
+<path class="trace" d="M218.00 111.00H229.22"/>
+<path class="edge" d="M229.22 111.00V89.00"/>
+<path class="trace" d="M229.22 89.00H251.67"/>
+<path class="edge" d="M251.67 89.00V111.00"/>
+<path class="trace" d="M251.67 111.00H521.00"/>
+<path class="edge" d="M521.00 111.00V89.00"/>
+<path class="trace" d="M521.00 89.00H543.44"/>
+<path class="edge" d="M543.44 89.00V111.00"/>
+<path class="trace" d="M543.44 111.00H1127.00"/>
+<path class="trace" d="M218.00 154.00H363.89"/>
+<path class="edge" d="M363.89 154.00V132.00"/>
+<path class="trace" d="M363.89 132.00H386.33"/>
+<path class="edge" d="M386.33 132.00V154.00"/>
+<path class="trace" d="M386.33 154.00H723.00"/>
+<path class="edge" d="M723.00 154.00V132.00"/>
+<path class="trace" d="M723.00 132.00H745.44"/>
+<path class="edge" d="M745.44 132.00V154.00"/>
+<path class="trace" d="M745.44 154.00H1127.00"/>
+<path class="trace" d="M218.00 197.00H397.56"/>
+<path class="edge" d="M397.56 197.00V175.00"/>
+<path class="trace" d="M397.56 175.00H487.33"/>
+<path class="edge" d="M487.33 175.00V197.00"/>
+<path class="trace" d="M487.33 197.00H801.56"/>
+<path class="edge" d="M801.56 197.00V175.00"/>
+<path class="trace" d="M801.56 175.00H958.67"/>
+<path class="edge" d="M958.67 175.00V197.00"/>
+<path class="trace" d="M958.67 197.00H1127.00"/>
+<path class="bus" d="M218.00 229.00L223.00 217.00H392.56L397.56 229.00L392.56 241.00H223.00Z"/>
+<text x="307.78" y="233.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M397.56 229.00L402.56 217.00H796.56L801.56 229.00L796.56 241.00H402.56Z"/>
+<text x="599.56" y="233.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M801.56 229.00L806.56 217.00H1122.00L1127.00 229.00L1122.00 241.00H806.56Z"/>
+<text x="964.28" y="233.00" class="value" text-anchor="middle">0x0</text>
+<path class="trace" d="M218.00 283.00H756.67"/>
+<path class="edge" d="M756.67 283.00V261.00"/>
+<path class="trace" d="M756.67 261.00H779.11"/>
+<path class="edge" d="M779.11 261.00V283.00"/>
+<path class="trace" d="M779.11 283.00H1127.00"/>
+<path class="bus" d="M218.00 315.00L223.00 303.00H774.11L779.11 315.00L774.11 327.00H223.00Z"/>
+<text x="498.56" y="319.00" class="value" text-anchor="middle">0xFFFFFFFF</text>
+<path class="bus" d="M779.11 315.00L784.11 303.00H1122.00L1127.00 315.00L1122.00 327.00H784.11Z"/>
+<text x="953.06" y="319.00" class="value" text-anchor="middle">0x0</text>
+<text x="1127.00" y="390.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

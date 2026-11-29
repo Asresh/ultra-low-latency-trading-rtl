@@ -8,7 +8,19 @@ The [memory integrity path](#memory-readback-and-verified-capture) adds digest-o
 
 [Scatter/gather descriptors](scatter_gather.md) move or verify a logical packet across disjoint AXI address ranges. The [checked segmented waveform](scatter_waveform.svg) shows the payload writes retiring before readback and completion publication.
 
+The optional [linked segment mode](linked-segments.md) preflights generation-tagged scatter/gather nodes before issuing payload operations. Its [preflight trace](linked-preflight-waveform.svg) shows metadata and payload ordering, and its [commit trace](linked-commit-waveform.svg) shows peer progress and CQ retirement under backpressure.
+
 The [restart journal](queue_checkpoint.md) preserves host submission intent and archives committed completions before granting new CQ credit. Its [RTL capture](checkpoint_waveform.svg) crosses 32-bit cursor rollover with a completion write response held.
+
+The [banked duplex DMA top](banked_dma.md) gives each logical queue its own transfer worker and capture lane while sharing one 64-bit AXI memory port. The [isolation waveform](banked_isolation_waveform.svg) shows a peer queue retiring behind two stalled streams, and the [duplex waveform](banked_duplex_waveform.svg) shows reads progressing while a completion write response is held.
+
+The optional [completion notification broker](completion_notifications.md) coalesces committed CQ records into held MSI-style reports. Its [batch trace](completion-batch-waveform.svg) shows host credit adapting the batch threshold while a report remains held across reconfiguration.
+
+The [AXI-Lite control plane](axil_control.md) gives host software per-bank staging, generation-checked doorbells and coherent snapshots. The [doorbell trace](axil-doorbell-waveform.svg) shows a stale write being rejected before it reaches the native queue, and the [snapshot trace](axil-snapshot-waveform.svg) shows an earlier read held through CQ commit.
+
+The [AXI fault evidence journal](dma-fault-journal.md) attributes memory
+faults to their native bank or shared fabric direction. It records exact
+ring cursors and uses a run-qualified acknowledgment for host archival.
 
 ```mermaid
 flowchart LR
@@ -171,7 +183,8 @@ make synth
 | CRC | 4,845 accepted beats, 19,348 selected bytes, every keep mask, the standard `123456789` check and a separate bit-oriented oracle. |
 | Memory integrity | An RTL run checks 29 completions, nine error responses, 677 verified PUSH bytes, every partial final lane count, and the 512-byte maximum. It covers a corrupted readback, held responses, failed payload and verification responses, and fail-stop after malformed verification RLAST. An independent Python audit checks all CQ payload fields and confirms zero stream packets. |
 | Scatter/gather | Twenty binary-audited completions, including 16 deliberate errors, and two byte-exact gathered packets totaling 176 bytes. The hardware test verifies a 153-byte scatter and one-, three- and eight-slot list geometry. |
-| Host reference | 67 unit tests and a seeded run with 192 descriptors across two queues. The run exercises all eleven statuses, verifies the AXI transaction ledger and intentionally holds CQ write responses. |
+| Host reference | 90 unit tests and a seeded run with 192 descriptors across two queues. The run exercises all eleven statuses, verifies the AXI transaction ledger and intentionally holds CQ write responses. |
+| Banked duplex | Three native integration profiles, 50 binary ring snapshots, and 16,800 cycle-exact fabric comparisons under ownership contention and injected bus faults. |
 | Structural checks | Strict Verilator lint and zero Yosys structural findings with the default configuration and with address isolation enabled. |
 
 The regression writes `build/completions.hex` and `build/packets.txt` from the RTL. Run `python3 audit_directed_capture.py build` to compare those files again. For the host model, `python3 dma_workload.py --seed 8088 --requests 96 --depth 8 --output build/ledger.json` produces a separate expected workload. `dma_audit.py LEDGER COMPLETIONS PACKETS` accepts one 32-byte completion per hex row and one `queue tag cookie data keep first last` record per accepted stream beat. Completion order is compared per queue by default. An optional strict mode also compares the global schedule.

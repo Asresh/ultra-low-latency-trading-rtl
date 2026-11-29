@@ -31,12 +31,13 @@ def workload(seed, count, depth):
 
 
 class WorkloadContract(unittest.TestCase):
-    def test_seeded_traffic_exercises_every_status_in_both_queues(self):
-        """Cover the seeded traffic exercises every status in both queues regression case."""
+    def test_seeded_traffic_exercises_every_legacy_status_in_both_queues(self):
+        """Check every status supported by the original non-linked workload."""
+        expected = {Status(code).name for code in range(Status.SEGMENT_ERROR+1)}
         for trial,depth in ((19,2),(823,4),(77,8)):
             doc = workload(trial,70,depth)
             self.assertEqual(doc["summary"]["completed"],140)
-            self.assertEqual(set(doc["summary"]["statuses"]),{status.name for status in Status})
+            self.assertEqual(set(doc["summary"]["statuses"]),expected)
             self.assertGreater(doc["summary"]["transactions"]["hold_b"],30)
             self.assertGreater(doc["summary"]["pull_bytes"],0)
             self.assertGreater(doc["summary"]["push_bytes"],0)

@@ -48,7 +48,9 @@ module market_instrument #(
     output wire [DEPTH_W-1:0] ask_qty,
     output wire [ID_W-1:0] bid_count,
     output wire [ID_W-1:0] ask_count,
-    output wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] flow
+    output wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] flow,
+    output wire [SEQ_W-1:0] cursor,
+    output wire [SLOTS*(2+PRICE_W+QTY_W)-1:0] book_image
 );
     logic [1:0] mode;
     logic [SEQ_W-1:0] expected;
@@ -73,6 +75,7 @@ module market_instrument #(
     wire elapsed = tick && mode == `MS_LIVE && !refresh && !fault_now;
     wire expires = elapsed && (age == AGE_W'(MAX_IDLE_TICKS-1));
 
+    assign cursor = expected;
     assign live = !rst && mode == `MS_LIVE;
 
     market_mbo_book_core #(.LEVELS(LEVELS), .SLOTS(SLOTS), .QTY_W(QTY_W)) book (
@@ -83,7 +86,7 @@ module market_instrument #(
         .queried_depth(level_depth), .queried_count(level_count),
         .bbo_bid_present(bid_present), .bbo_ask_present(ask_present),
         .bbo_bid(bid_price), .bbo_ask(ask_price), .bbo_bid_qty(bid_qty), .bbo_ask_qty(ask_qty),
-        .bbo_bid_count(bid_count), .bbo_ask_count(ask_count), .live_count(live_count), .flow
+        .bbo_bid_count(bid_count), .bbo_ask_count(ask_count), .live_count(live_count), .flow, .book_image
     );
 
     always_comb begin

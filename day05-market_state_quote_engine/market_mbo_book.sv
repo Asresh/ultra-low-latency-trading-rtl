@@ -38,8 +38,9 @@ module market_mbo_book #(
     output logic [ID_W-1:0] live_count
 );
     wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] unused_flow;
+    wire [SLOTS*(2+PRICE_W+QTY_W)-1:0] unused_book_image;
     market_mbo_book_core #(.LEVELS(LEVELS), .SLOTS(SLOTS), .QTY_W(QTY_W))
-        implementation (.flow(unused_flow), .*);
+        implementation (.flow(unused_flow), .book_image(unused_book_image), .*);
 endmodule
 
 `default_nettype wire

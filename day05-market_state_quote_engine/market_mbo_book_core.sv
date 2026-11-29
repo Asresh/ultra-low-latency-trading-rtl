@@ -37,7 +37,8 @@ module market_mbo_book_core #(
     output wire [ID_W-1:0] bbo_bid_count,
     output wire [ID_W-1:0] bbo_ask_count,
     output logic [ID_W-1:0] live_count,
-    output wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] flow
+    output wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] flow,
+    output wire [SLOTS*(2+PRICE_W+QTY_W)-1:0] book_image
 );
     localparam integer SLOT_ADDR_W = (SLOTS > 1) ? $clog2(SLOTS) : 1;
     localparam integer LEVEL_ADDR_W = (LEVELS > 1) ? $clog2(LEVELS) : 1;
@@ -49,6 +50,12 @@ module market_mbo_book_core #(
     logic [LEVELS-1:0] occupied [0:1];
     logic [DEPTH_W-1:0] depth [0:1][0:LEVELS-1];
     logic [ID_W-1:0] count [0:1][0:LEVELS-1];
+
+    localparam integer ROW_W = 2+PRICE_W+QTY_W;
+    for (genvar row = 0; row < SLOTS; row++) begin : g_book_image
+        assign book_image[ROW_W*row+:ROW_W] = live[row] ?
+            {1'b1,entry_side[row],entry_price[row],entry_qty[row]} : '0;
+    end
 
     wire id_in_range = id < ID_W'(SLOTS);
     wire replaced_in_range = replacement < ID_W'(SLOTS);

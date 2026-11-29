@@ -1,0 +1,26 @@
+[tasks]
+safety
+witnesses
+
+[options]
+safety: mode bmc
+safety: depth 17
+witnesses: mode cover
+witnesses: depth 21
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal --top market_handover -D FORMAL_HANDOVER -G BANKS=2 -G LEVELS=2 -G SLOTS=2 -G QTY_W=2 -G SEQ_W=3 -G EPOCH_W=2 -G GEN_W=2 -G RUN_W=2 -G TAIL_DEPTH=2 market_handover_crc.sv market_handover.sv
+prep -top market_handover
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../market_handover_crc.sv
+../market_handover.sv
+../market_codes.svh

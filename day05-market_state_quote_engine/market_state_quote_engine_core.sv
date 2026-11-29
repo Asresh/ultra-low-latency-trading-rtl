@@ -82,7 +82,9 @@ module market_state_quote_engine_core #(
     output wire [BANKS*EPOCH_W-1:0] o_epoch,
     output wire o_feed_commit,
     output wire [EPOCH_W-1:0] o_feed_epoch,
-    output wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] o_level_flow
+    output wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] o_level_flow,
+    output wire [BANKS*SEQ_W-1:0] o_book_next,
+    output wire [BANKS*SLOTS*(2+PRICE_W+QTY_W)-1:0] o_book_rows
 );
     localparam integer BANK_ADDR_W = (BANKS > 1) ? $clog2(BANKS) : 1;
     localparam integer QUOTE_KEY_W = 1+EPOCH_W+2*PRICE_W+QTY_W;
@@ -97,6 +99,7 @@ module market_state_quote_engine_core #(
     wire [BANKS*3-1:0] reasons;
     wire [BANKS-1:0] feed_commit_by_bank;
     wire [EPOCH_W-1:0] feed_epoch_by_bank [0:BANKS-1];
+    localparam integer IMAGE_W = SLOTS*(2+PRICE_W+QTY_W);
     localparam integer FLOW_W = 2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W);
     wire [FLOW_W-1:0] flow_by_bank [0:BANKS-1];
     wire exists = s_instrument < BANK_W'(BANKS);
@@ -158,7 +161,8 @@ module market_state_quote_engine_core #(
             .rsp_expected(expected), .rsp_epoch(response_epoch), .rsp_present(present),
             .rsp_side(side), .rsp_price(price), .rsp_qty(qty), .rsp_count(count), .rsp_stat(stat),
             .bid_present(bid_present), .ask_present(ask_present), .bid_price(bid), .ask_price(ask),
-            .bid_qty(bid_qty), .ask_qty(ask_qty), .bid_count(bid_count), .ask_count(ask_count), .flow(flow_by_bank[bank])
+            .bid_qty(bid_qty), .ask_qty(ask_qty), .bid_count(bid_count), .ask_count(ask_count), .flow(flow_by_bank[bank]),
+            .cursor(o_book_next[bank*SEQ_W+:SEQ_W]), .book_image(o_book_rows[bank*IMAGE_W+:IMAGE_W])
         );
 
         passive_quote_policy #(

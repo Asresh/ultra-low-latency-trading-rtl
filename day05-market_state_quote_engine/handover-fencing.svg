@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="598" viewBox="0 0 1160 598" role="img" aria-labelledby="wave-title">
+<title id="wave-title">A watchdog on the seal edge prevents an actionable handover</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">A watchdog on the seal edge prevents an actionable handover</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Native Watchdog Tick</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Native Live Mask</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Seal Offer</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Seal Ready</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Post-edge Verification</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Cut Context Verified</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Result Valid</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Result Kind</text>
+<rect x="22" y="424" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="449.00" class="" text-anchor="start">Terminal Status</text>
+<text x="32.00" y="492.00" class="" text-anchor="start">Certified Delta Count</text>
+<path class="ruler" d="M218.00 80V512"/>
+<text x="218.00" y="536.00" class="axis" text-anchor="middle">1198</text>
+<path class="ruler" d="M424.16 80V512"/>
+<text x="424.16" y="536.00" class="axis" text-anchor="middle">1220</text>
+<path class="ruler" d="M611.59 80V512"/>
+<text x="611.59" y="536.00" class="axis" text-anchor="middle">1240</text>
+<path class="ruler" d="M799.01 80V512"/>
+<text x="799.01" y="536.00" class="axis" text-anchor="middle">1260</text>
+<path class="ruler" d="M986.43 80V512"/>
+<text x="986.43" y="536.00" class="axis" text-anchor="middle">1280</text>
+<path class="ruler" d="M1127.00 80V512"/>
+<text x="1127.00" y="536.00" class="axis" text-anchor="middle">1295</text>
+<path class="trace" d="M218.00 111.00H517.88"/>
+<path class="edge" d="M517.88 111.00V89.00"/>
+<path class="trace" d="M517.88 89.00H892.72"/>
+<path class="edge" d="M892.72 89.00V111.00"/>
+<path class="trace" d="M892.72 111.00H1127.00"/>
+<path class="bus" d="M218.00 143.00L223.00 131.00H840.87L845.87 143.00L840.87 155.00H223.00Z"/>
+<text x="531.93" y="147.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M845.87 143.00L850.87 131.00H1122.00L1127.00 143.00L1122.00 155.00H850.87Z"/>
+<text x="986.43" y="147.00" class="value" text-anchor="middle">0x0</text>
+<path class="trace" d="M218.00 197.00H799.01"/>
+<path class="edge" d="M799.01 197.00V175.00"/>
+<path class="trace" d="M799.01 175.00H892.72"/>
+<path class="edge" d="M892.72 175.00V197.00"/>
+<path class="trace" d="M892.72 197.00H1127.00"/>
+<path class="trace" d="M218.00 240.00H377.31"/>
+<path class="edge" d="M377.31 240.00V218.00"/>
+<path class="trace" d="M377.31 218.00H845.87"/>
+<path class="edge" d="M845.87 218.00V240.00"/>
+<path class="trace" d="M845.87 240.00H1127.00"/>
+<path class="trace" d="M218.00 283.00H845.87"/>
+<path class="edge" d="M845.87 283.00V261.00"/>
+<path class="trace" d="M845.87 261.00H939.58"/>
+<path class="edge" d="M939.58 261.00V283.00"/>
+<path class="trace" d="M939.58 283.00H1127.00"/>
+<path class="trace" d="M218.00 326.00H1127.00"/>
+<path class="trace" d="M218.00 347.00H283.60"/>
+<path class="edge" d="M283.60 347.00V369.00"/>
+<path class="trace" d="M283.60 369.00H377.31"/>
+<path class="edge" d="M377.31 369.00V347.00"/>
+<path class="trace" d="M377.31 347.00H939.58"/>
+<path class="edge" d="M939.58 347.00V369.00"/>
+<path class="trace" d="M939.58 369.00H1033.29"/>
+<path class="edge" d="M1033.29 369.00V347.00"/>
+<path class="trace" d="M1033.29 347.00H1127.00"/>
+<path class="edge" d="M1127.00 347.00V369.00"/>
+<path class="bus" d="M218.00 401.00L223.00 389.00H372.31L377.31 401.00L372.31 413.00H223.00Z"/>
+<text x="297.65" y="405.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M377.31 401.00L382.31 389.00H466.02L471.02 401.00L466.02 413.00H382.31Z"/>
+<text x="424.16" y="405.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M471.02 401.00L476.02 389.00H934.58L939.58 401.00L934.58 413.00H476.02Z"/>
+<text x="705.30" y="405.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M939.58 401.00L944.58 389.00H1122.00L1127.00 401.00L1122.00 413.00H944.58Z"/>
+<text x="1033.29" y="405.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M218.00 444.00L223.00 432.00H278.60L283.60 444.00L278.60 456.00H223.00Z"/>
+<text x="250.80" y="448.00" class="value" text-anchor="middle">0x8</text>
+<path class="bus" d="M283.60 444.00L288.60 432.00H1028.29L1033.29 444.00L1028.29 456.00H288.60Z"/>
+<text x="658.44" y="448.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M1033.29 444.00L1038.29 432.00H1122.00L1127.00 444.00L1122.00 456.00H1038.29Z"/>
+<text x="1080.14" y="448.00" class="value" text-anchor="middle">0x4</text>
+<path class="bus" d="M218.00 487.00L223.00 475.00H1122.00L1127.00 487.00L1122.00 499.00H223.00Z"/>
+<text x="672.50" y="491.00" class="value" text-anchor="middle">0x0</text>
+<text x="1127.00" y="562.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

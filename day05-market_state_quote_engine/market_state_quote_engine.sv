@@ -83,12 +83,14 @@ module market_state_quote_engine #(
     output wire [EPOCH_W-1:0] o_feed_epoch
 );
     wire [2*`ML_LEG_W(PRICE_W,DEPTH_W,ID_W,QTY_W)-1:0] unused_level_flow;
+    wire [BANKS*SEQ_W-1:0] unused_book_next;
+    wire [BANKS*SLOTS*(2+PRICE_W+QTY_W)-1:0] unused_book_rows;
     market_state_quote_engine_core #(
         .BANKS(BANKS), .LEVELS(LEVELS), .SLOTS(SLOTS), .QTY_W(QTY_W), .SEQ_W(SEQ_W),
         .EPOCH_W(EPOCH_W), .TAG_W(TAG_W), .STAT_W(STAT_W), .REV_W(REV_W),
         .MAX_IDLE_TICKS(MAX_IDLE_TICKS), .QUOTE_SIZE(QUOTE_SIZE), .HALF_SPREAD(HALF_SPREAD),
         .SKEW_TICKS(SKEW_TICKS), .MIN_MARKET_SPREAD(MIN_MARKET_SPREAD), .IMBALANCE_Q8(IMBALANCE_Q8)
-    ) implementation (.o_level_flow(unused_level_flow), .*);
+    ) implementation (.o_level_flow(unused_level_flow), .o_book_next(unused_book_next), .o_book_rows(unused_book_rows), .*);
 endmodule
 
 `default_nettype wire

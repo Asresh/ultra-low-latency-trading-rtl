@@ -28,6 +28,10 @@ executions and displayed refill at each price using exact atomic level
 changes from the native book. It separates fresh additions, price moves
 and same-price requeue, with bounded episode timing and checked waveforms.
 
+The optional [live book handover](handover.md) captures one instrument's
+physical order rows, records the exact native delta interval, and verifies
+a sealed cut for a restarting consumer while market and quote traffic continues.
+
 The optional [shared self-match guard](self-match.md) compares order candidates
 against provisional and confirmed own orders across independent strategy
 adapters. It includes a measured waveform and a quote-bridge handoff example.

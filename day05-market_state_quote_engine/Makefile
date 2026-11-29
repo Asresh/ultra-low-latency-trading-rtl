@@ -379,3 +379,82 @@ liquidity-waveform: $(BUILD)/liquidity/main.vvp
 		--signal '$(LIQUIDITY_TB).lost_witnesses=Lost Witnesses' \
 		--signal '$(LIQUIDITY_TB).synchronized_books=Observer Live Mask' \
 		--signal '$(LIQUIDITY_TB).report_status=Report Status'
+
+HANDOVER_RTL := market_handover_crc.sv market_handover.sv
+HANDOVER_TB := tb_market_handover_native
+HANDOVER_TOOLS := market_handover_verify.py market_handover_image.py market_handover_restore.py
+HANDOVER_PROFILES := main solo wide
+HANDOVER_TARGETS := $(addprefix handover-case-,$(HANDOVER_PROFILES))
+HANDOVER_SEED ?= 93821
+HANDOVER_SESSIONS ?= 90
+HANDOVER_BUILD := $(BUILD)/handover
+
+.PHONY: handover-test $(HANDOVER_TARGETS) handover-lint handover-synth handover-formal handover-waveform
+
+test regress: handover-test
+lint: handover-lint
+synth: handover-synth
+formal: handover-formal
+waveform: handover-waveform
+
+$(HANDOVER_BUILD)/%.vvp: $(HANDOVER_TB).sv $(HANDOVER_RTL) $(RTL) $(HANDOVER_TOOLS) rtl.f market_codes.svh
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -I. -s $(HANDOVER_TB) \
+		$$($(PYTHON) -B market_handover_verify.py params --profile $*) \
+		-o $@ -f rtl.f $(HANDOVER_RTL) $<
+
+$(HANDOVER_TARGETS): handover-case-%: $(HANDOVER_BUILD)/%.vvp
+	$(PYTHON) -B market_handover_verify.py build $(HANDOVER_BUILD)/$* --profile $* \
+		--seed $(HANDOVER_SEED) --sessions $(HANDOVER_SESSIONS)
+	$(VVP) $< +out=$(HANDOVER_BUILD)/$*
+	$(PYTHON) -B market_handover_verify.py check $(HANDOVER_BUILD)/$* --profile $*
+	$(PYTHON) -B market_handover_verify.py prepare-replay $(HANDOVER_BUILD)/$* --profile $*
+	$(VVP) $< +out=$(HANDOVER_BUILD)/$*/replay
+	$(PYTHON) -B market_handover_verify.py check-replay $(HANDOVER_BUILD)/$* --profile $*
+
+handover-test: $(HANDOVER_TARGETS)
+	$(PYTHON) -B -m unittest test_market_handover
+
+handover-lint:
+	$(VERILATOR) --lint-only -Wall --top-module market_state_quote_engine_core -f rtl.f
+	$(VERILATOR) --lint-only -Wall --top-module market_handover $(HANDOVER_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module market_handover -GBANKS=1 -GLEVELS=1 -GSLOTS=1 \
+		-GTAIL_DEPTH=1 $(HANDOVER_RTL)
+
+handover-synth:
+	mkdir -p $(HANDOVER_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(HANDOVER_BUILD)/synth.log -p 'read_slang --top market_handover $(HANDOVER_RTL); synth -top market_handover -noabc; check -assert; stat'
+
+handover-formal:
+	mkdir -p $(HANDOVER_BUILD)
+	cd formal && $(SBY) -f --prefix "$(abspath $(HANDOVER_BUILD)/formal)" handover.sby
+
+handover-waveform: $(HANDOVER_BUILD)/main.vvp
+	$(PYTHON) -B market_handover_verify.py build $(HANDOVER_BUILD)/wave --wave
+	$(VVP) $< +out=$(HANDOVER_BUILD)/wave +wave=$(HANDOVER_BUILD)/wave/native.vcd
+	$(PYTHON) -B market_handover_verify.py check $(HANDOVER_BUILD)/wave --wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(HANDOVER_BUILD)/wave/native.vcd handover-cut.svg \
+		--start 85 --end 407 --title 'A sealed native book cut stays coherent while the live receiver rebases' \
+		--signal '$(HANDOVER_TB).begin_valid=Begin Capture' \
+		--signal '$(HANDOVER_TB).native_commit=Native Commit' \
+		--signal '$(HANDOVER_TB).s_instrument=Accepted Instrument' \
+		--signal '$(HANDOVER_TB).bank_zero_cursor=Live Next Sequence' \
+		--signal '$(HANDOVER_TB).seal_valid=Seal Offer' \
+		--signal '$(HANDOVER_TB).dut.tail_used=Captured Deltas' \
+		--signal '$(HANDOVER_TB).dut.cut_checked=Cut Context Verified' \
+		--signal '$(HANDOVER_TB).m_ready=Result Ready' \
+		--signal '$(HANDOVER_TB).m_valid=Result Valid' \
+		--signal '$(HANDOVER_TB).m_kind=Result Kind' \
+		--signal '$(HANDOVER_TB).m_sequence=Header or Cut Cursor'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(HANDOVER_BUILD)/wave/native.vcd handover-fencing.svg \
+		--start 1198 --end 1295 --title 'A watchdog on the seal edge prevents an actionable handover' \
+		--signal '$(HANDOVER_TB).tick=Native Watchdog Tick' \
+		--signal '$(HANDOVER_TB).book_live=Native Live Mask' \
+		--signal '$(HANDOVER_TB).seal_valid=Seal Offer' \
+		--signal '$(HANDOVER_TB).seal_ready=Seal Ready' \
+		--signal '$(HANDOVER_TB).dut.verifying=Post-edge Verification' \
+		--signal '$(HANDOVER_TB).dut.cut_checked=Cut Context Verified' \
+		--signal '$(HANDOVER_TB).m_valid=Result Valid' \
+		--signal '$(HANDOVER_TB).m_kind=Result Kind' \
+		--signal '$(HANDOVER_TB).m_status=Terminal Status' \
+		--signal '$(HANDOVER_TB).m_delta_count=Certified Delta Count'

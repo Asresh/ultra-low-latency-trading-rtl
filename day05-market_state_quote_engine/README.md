@@ -18,6 +18,10 @@ A synthesizable SystemVerilog market-by-order subscriber for a normalized synthe
 The optional [quote-to-order bridge](order-bridge.md) turns a quote intent
 into acknowledged adds and cancels. It rejects stale adds and waits for a
 confirmed cancel before placing a replacement that would cross an old order.
+The optional [shared self-match guard](self-match.md) compares order candidates
+against provisional and confirmed own orders across independent strategy
+adapters. It includes a measured waveform and a quote-bridge handoff example.
+
 The optional [inventory-aware planner](inventory-quote.md) composes with
 the market intent stream and qualifies each side against confirmed signed
 inventory, working leaves, and instrument-specific quote caps.

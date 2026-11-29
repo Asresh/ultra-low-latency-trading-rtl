@@ -8,3 +8,4 @@ market_state_quote_engine.sv
 quote_inventory_ledger.sv
 quote_inventory_overlay.sv
 quote_inventory_manager.sv
+quote_self_match_guard.sv

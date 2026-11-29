@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 10
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top quote_self_match_guard -D FORMAL_SELF_MATCH -G SLOTS=2 -G INSTRUMENTS=2 -G VENUES=1 -G GROUP_W=2 -G PRICE_W=4 -G QTY_W=3 -G GEN_W=2 quote_self_match_guard.sv
+prep -top quote_self_match_guard
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../quote_self_match_guard.sv

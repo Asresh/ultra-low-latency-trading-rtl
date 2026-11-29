@@ -237,3 +237,63 @@ waveform: ../scripts/render_vcd_waveform.py
 		--signal 'tb_banked_matching_engine.m_tag=Command tag' \
 		--signal 'tb_banked_matching_engine.m_kind=Event kind' \
 		--signal 'tb_banked_matching_engine.m_last=Terminal event'
+
+CUTOVER_TOP := auction_reserve_cutover
+CUTOVER_TB := tb_auction_reserve_cutover
+CUTOVER_RTL := $(shell cat rtl_cutover.f)
+CUTOVER_NATIVE_RTL := $(sort $(CUTOVER_RTL) $(AUCTION_BANKED_RTL) $(RESERVE_RTL))
+CUTOVER_PROFILES := default wide small
+CUTOVER_TARGETS := $(addprefix test-cutover-,$(CUTOVER_PROFILES))
+CUTOVER_IMAGES := $(addsuffix /native.vvp,$(addprefix $(BUILD)/cutover/,$(CUTOVER_PROFILES)))
+CUTOVER_SEED ?= 79021
+CUTOVER_TRIALS ?= 48
+
+.PHONY: test-cutover $(CUTOVER_TARGETS) lint-cutover synth-cutover formal-cutover waveform-cutover
+test regress: test-cutover
+lint: lint-cutover
+synth: synth-cutover
+
+test-cutover: $(CUTOVER_TARGETS)
+
+$(CUTOVER_IMAGES): $(BUILD)/cutover/%/native.vvp: $(CUTOVER_NATIVE_RTL) $(CUTOVER_TB).sv cutover_verify.py
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(CUTOVER_TB) `$(PYTHON) -B cutover_verify.py parameters --profile $*` \
+		-o $@ $(CUTOVER_NATIVE_RTL) $(CUTOVER_TB).sv
+
+$(CUTOVER_TARGETS): test-cutover-%: $(BUILD)/cutover/%/native.vvp
+	$(PYTHON) -B cutover_verify.py generate $(BUILD)/cutover/$* --profile $* --seed $(CUTOVER_SEED) \
+		--trials $(CUTOVER_TRIALS)
+	$(VVP) $< +vectors=$(BUILD)/cutover/$*/stimulus.txt +trace=$(BUILD)/cutover/$*/native.txt
+	$(PYTHON) -B cutover_verify.py audit $(BUILD)/cutover/$*
+
+lint-cutover:
+	$(VERILATOR) --lint-only -Wall --top-module $(CUTOVER_TOP) -f rtl_cutover.f
+
+synth-cutover:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BUILD)/cutover-synth.log -p 'read_slang --top $(CUTOVER_TOP) $(CUTOVER_RTL); synth -top $(CUTOVER_TOP) -noabc; check -assert; stat'
+
+formal-cutover:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/formal-cutover cutover.sby
+
+waveform-cutover: $(BUILD)/cutover/default/native.vvp
+	$(PYTHON) -B cutover_verify.py generate $(BUILD)/cutover/wave --trials 0
+	$(VVP) $< +vectors=$(BUILD)/cutover/wave/stimulus.txt +trace=$(BUILD)/cutover/wave/native.txt \
+		+wave=$(BUILD)/cutover/wave/cutover.vcd
+	$(PYTHON) -B cutover_verify.py audit $(BUILD)/cutover/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cutover/wave/cutover.vcd docs/cutover_waveform.svg \
+		--start 365 --end 1320 --title 'Scheduled close transfers residuals to the continuous book' \
+		--signal '$(CUTOVER_TB).frozen_banks=Continuous banks fenced' \
+		--signal '$(CUTOVER_TB).schedule_due=Auction cutoff due' \
+		--signal '$(CUTOVER_TB).auction_valid=Auction result valid' \
+		--signal '$(CUTOVER_TB).auction_kind=Auction event kind' \
+		--signal '$(CUTOVER_TB).done_carries=Captured carry rows' \
+		--signal '$(CUTOVER_TB).host_result_valid=Ordinary result valid' \
+		--signal '$(CUTOVER_TB).host_result_ready=Ordinary result ready' \
+		--signal '$(CUTOVER_TB).bridge.operation=Native operation step' \
+		--signal '$(CUTOVER_TB).native_valid=Native command valid' \
+		--signal '$(CUTOVER_TB).done_valid=Cutover verdict valid' \
+		--signal '$(CUTOVER_TB).host_offer=Subsequent order valid' \
+		--signal '$(CUTOVER_TB).host_ready=Subsequent order ready' \
+		--signal '$(CUTOVER_TB).native_maker=Native affected order'

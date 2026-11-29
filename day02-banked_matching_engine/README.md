@@ -22,6 +22,8 @@ The [banked auction scheduler](docs/scheduled_auction.md) arms one deadline for 
 | Peak lane commit rate while matching | 1 event/cycle per bank |
 | Shared output rate with three balanced query streams | 1 event/cycle in simulation |
 
+The optional native cutover connects a scheduled close directly to the reserve matcher. It fences the selected continuous bank, transfers verified carry rows into an empty destination and resumes matching after a native commit. [On-chip handoff, failure handling and verified waveform](docs/native_auction_cutover.md)
+
 ## Hardware architecture
 
 ```mermaid

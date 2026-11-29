@@ -8,6 +8,29 @@ The [hierarchical limiter](hierarchical_limiter.md) adds atomic port, group and 
 
 The [deferred scheduler](deferred_scheduler.md) queues messages per session and retries admission with bounded lifetimes. It gives ready tenants a chance to advance while another tenant waits for credit.
 
+The [exact rolling-window guard](sliding-quota.md) uses recorded
+admissions to enforce a shared and private cap. Limited offers receive
+the first feasible retry tick under the current policy.
+
+The [deferred rolling quota scheduler](rolling-deferred.md) queues offers in
+session order, rechecks exact native retry hints on profile changes, and
+expires stale offers with independent audit and TX handshakes. Its
+[epoch and retry waveform](rolling-deferred-epoch-waveform.svg) shows a
+parked session passing while its peer's TX remains backpressured.
+
+The [staged burst wrapper](quota-bursts.md) checks the combined cost
+of a group with one native admission before forwarding its payloads.
+
+The [scheduled quota ledger](quota-calendar.md) reserves exact future capacity
+against every overlapping shared and session window. A matching permit can
+commit only on its assigned transmit edge. The guide includes a practical
+batch-admission example and its measured waveform.
+
+The [live hierarchy profile gate](atomic-profiles.md) commits port, group,
+and session policy together while retaining outstanding debt. Its [checked
+debt trace](atomic-profile-debt-waveform.svg) shows a shrinking limit and
+an already admitted peer payload holding its previous epoch.
+
 ## Work through one bucket
 
 Set capacity to four tokens and refill to one token per tick. Configuring the bucket starts it full.

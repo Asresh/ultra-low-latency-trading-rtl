@@ -1,0 +1,24 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 16
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top sliding_quota_guard -D FORMAL_QUOTA -G SESSIONS=2 -G COST_W=3 -G TICK_W=4 -G HISTORY_LOG=1 -G EPOCH_W=3 quota_window_projection.sv sliding_quota_guard.sv
+prep -top sliding_quota_guard
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../quota_window_projection.sv
+../sliding_quota_guard.sv

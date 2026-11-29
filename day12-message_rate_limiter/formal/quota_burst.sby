@@ -1,0 +1,26 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 15
+cover: mode cover
+cover: depth 22
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top sliding_quota_burst -D FORMAL_BURST -G SESSIONS=1 -G DEPTH=2 -G COST_W=2 -G TICK_W=3 -G HISTORY_LOG=1 -G EPOCH_W=3 -G DATA_W=2 quota_window_projection.sv sliding_quota_guard.sv sliding_quota_burst.sv
+prep -top sliding_quota_burst
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../quota_window_projection.sv
+../sliding_quota_guard.sv
+../sliding_quota_burst.sv

@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="555" viewBox="0 0 1160 555" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Day 12 · A parked head retries under a new policy while its peer holds TX</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Day 12 · A parked head retries under a new policy while its peer holds TX</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Absolute admission tick</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Native profile epoch</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Rolling guard issue</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Session 0 retry hint</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Session 0 terminal tag</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Session 0 attempts</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Session 0 TX valid</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Session 1 TX valid</text>
+<rect x="22" y="424" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="449.00" class="" text-anchor="start">Session 1 TX ready</text>
+<path class="ruler" d="M218.00 80V469"/>
+<text x="218.00" y="493.00" class="axis" text-anchor="middle">128</text>
+<path class="ruler" d="M431.19 80V469"/>
+<text x="431.19" y="493.00" class="axis" text-anchor="middle">200</text>
+<path class="ruler" d="M579.23 80V469"/>
+<text x="579.23" y="493.00" class="axis" text-anchor="middle">250</text>
+<path class="ruler" d="M727.28 80V469"/>
+<text x="727.28" y="493.00" class="axis" text-anchor="middle">300</text>
+<path class="ruler" d="M875.32 80V469"/>
+<text x="875.32" y="493.00" class="axis" text-anchor="middle">350</text>
+<path class="ruler" d="M1023.37 80V469"/>
+<text x="1023.37" y="493.00" class="axis" text-anchor="middle">400</text>
+<path class="ruler" d="M1127.00 80V469"/>
+<text x="1127.00" y="493.00" class="axis" text-anchor="middle">435</text>
+<path class="bus" d="M218.00 100.00L219.97 88.00H221.95L223.92 100.00L221.95 112.00H219.97Z"/>
+<path class="bus" d="M223.92 100.00L228.92 88.00H366.97L371.97 100.00L366.97 112.00H228.92Z"/>
+<text x="297.94" y="104.00" class="value" text-anchor="middle">0xB</text>
+<path class="bus" d="M371.97 100.00L376.97 88.00H515.01L520.01 100.00L515.01 112.00H376.97Z"/>
+<text x="445.99" y="104.00" class="value" text-anchor="middle">0x11</text>
+<path class="bus" d="M520.01 100.00L525.01 88.00H633.45L638.45 100.00L633.45 112.00H525.01Z"/>
+<text x="579.23" y="104.00" class="value" text-anchor="middle">0x12</text>
+<path class="bus" d="M638.45 100.00L643.45 88.00H959.15L964.15 100.00L959.15 112.00H643.45Z"/>
+<text x="801.30" y="104.00" class="value" text-anchor="middle">0x13</text>
+<path class="bus" d="M964.15 100.00L969.15 88.00H1122.00L1127.00 100.00L1122.00 112.00H969.15Z"/>
+<text x="1045.57" y="104.00" class="value" text-anchor="middle">0x17</text>
+<path class="bus" d="M218.00 143.00L223.00 131.00H648.25L653.25 143.00L648.25 155.00H223.00Z"/>
+<text x="435.63" y="147.00" class="value" text-anchor="middle">0x4</text>
+<path class="bus" d="M653.25 143.00L658.25 131.00H1122.00L1127.00 143.00L1122.00 155.00H658.25Z"/>
+<text x="890.13" y="147.00" class="value" text-anchor="middle">0x5</text>
+<path class="trace" d="M218.00 197.00H238.73"/>
+<path class="edge" d="M238.73 197.00V175.00"/>
+<path class="trace" d="M238.73 175.00H268.34"/>
+<path class="edge" d="M268.34 175.00V197.00"/>
+<path class="trace" d="M268.34 197.00H386.77"/>
+<path class="edge" d="M386.77 197.00V175.00"/>
+<path class="trace" d="M386.77 175.00H416.38"/>
+<path class="edge" d="M416.38 175.00V197.00"/>
+<path class="trace" d="M416.38 197.00H520.01"/>
+<path class="edge" d="M520.01 197.00V175.00"/>
+<path class="trace" d="M520.01 175.00H534.82"/>
+<path class="edge" d="M534.82 175.00V197.00"/>
+<path class="trace" d="M534.82 197.00H668.06"/>
+<path class="edge" d="M668.06 197.00V175.00"/>
+<path class="trace" d="M668.06 175.00H682.86"/>
+<path class="edge" d="M682.86 175.00V197.00"/>
+<path class="trace" d="M682.86 197.00H830.91"/>
+<path class="edge" d="M830.91 197.00V175.00"/>
+<path class="trace" d="M830.91 175.00H860.52"/>
+<path class="edge" d="M860.52 175.00V197.00"/>
+<path class="trace" d="M860.52 197.00H1127.00"/>
+<path class="bus" d="M218.00 229.00L223.00 217.00H322.55L327.55 229.00L322.55 241.00H223.00Z"/>
+<text x="272.78" y="233.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M327.55 229.00L332.55 217.00H589.04L594.04 229.00L589.04 241.00H332.55Z"/>
+<text x="460.79" y="233.00" class="value" text-anchor="middle">0x12</text>
+<path class="bus" d="M594.04 229.00L599.04 217.00H737.08L742.08 229.00L737.08 241.00H599.04Z"/>
+<text x="668.06" y="233.00" class="value" text-anchor="middle">0x15</text>
+<path class="bus" d="M742.08 229.00L747.08 217.00H914.74L919.74 229.00L914.74 241.00H747.08Z"/>
+<text x="830.91" y="233.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M919.74 229.00L924.74 217.00H973.95L978.95 229.00L973.95 241.00H924.74Z"/>
+<text x="949.35" y="233.00" class="value" text-anchor="middle">0x1B</text>
+<path class="bus" d="M978.95 229.00L983.95 217.00H1122.00L1127.00 229.00L1122.00 241.00H983.95Z"/>
+<text x="1052.98" y="233.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M218.00 272.00L223.00 260.00H737.08L742.08 272.00L737.08 284.00H223.00Z"/>
+<text x="480.04" y="276.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M742.08 272.00L747.08 260.00H973.95L978.95 272.00L973.95 284.00H747.08Z"/>
+<text x="860.52" y="276.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M978.95 272.00L983.95 260.00H1122.00L1127.00 272.00L1122.00 284.00H983.95Z"/>
+<text x="1052.98" y="276.00" class="value" text-anchor="middle">0x4</text>
+<path class="bus" d="M218.00 315.00L223.00 303.00H737.08L742.08 315.00L737.08 327.00H223.00Z"/>
+<text x="480.04" y="319.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M742.08 315.00L747.08 303.00H973.95L978.95 315.00L973.95 327.00H747.08Z"/>
+<text x="860.52" y="319.00" class="value" text-anchor="middle">0x3</text>
+<path class="bus" d="M978.95 315.00L983.95 303.00H1122.00L1127.00 315.00L1122.00 327.00H983.95Z"/>
+<text x="1052.98" y="319.00" class="value" text-anchor="middle">0x1</text>
+<path class="trace" d="M218.00 369.00H742.08"/>
+<path class="edge" d="M742.08 369.00V347.00"/>
+<path class="trace" d="M742.08 347.00H771.69"/>
+<path class="edge" d="M771.69 347.00V369.00"/>
+<path class="trace" d="M771.69 369.00H1127.00"/>
+<path class="trace" d="M218.00 412.00H475.60"/>
+<path class="edge" d="M475.60 412.00V390.00"/>
+<path class="trace" d="M475.60 390.00H1097.39"/>
+<path class="edge" d="M1097.39 390.00V412.00"/>
+<path class="trace" d="M1097.39 412.00H1127.00"/>
+<path class="trace" d="M218.00 433.00H371.97"/>
+<path class="edge" d="M371.97 433.00V455.00"/>
+<path class="trace" d="M371.97 455.00H1082.59"/>
+<path class="edge" d="M1082.59 455.00V433.00"/>
+<path class="trace" d="M1082.59 433.00H1127.00"/>
+<text x="1127.00" y="519.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

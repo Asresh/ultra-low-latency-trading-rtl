@@ -1,0 +1,21 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 14
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top ouch_transport_fence -D FORMAL_TRANSPORT -G GENERATION_W=2 -G OFFSET_W=4 ouch_transport_fence.sv
+prep -top ouch_transport_fence
+opt
+check -assert
+
+[files]
+ouch_transport_fence.sv

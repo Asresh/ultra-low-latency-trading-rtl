@@ -121,6 +121,53 @@ replay-waveform: build/replay-5.vvp
 clean:
 	rm -rf build
 
+MANIFEST_SLOTS := 2 5 8
+MANIFEST_TESTS := $(addprefix test-manifest-,$(MANIFEST_SLOTS))
+MANIFEST_SIM := $(addprefix build/manifest-,$(addsuffix .vvp,$(MANIFEST_SLOTS)))
+.PHONY: test-manifest $(MANIFEST_TESTS) lint-manifest synth-manifest formal-manifest waveform-manifest
+test: test-manifest
+lint: lint-manifest
+synth: synth-manifest
+waveform: waveform-manifest
+
+test-manifest: $(MANIFEST_TESTS)
+	$(PYTHON) -B -m unittest test_ouch_recovery_manifest
+
+$(MANIFEST_TESTS): test-manifest-%: build/manifest-%.vvp
+	$(PYTHON) -B gen_manifest_vectors.py build/manifest-$* --slots $*
+	$(VVP) $< +vectors=build/manifest-$* +stall_seed=7788$*
+	$(PYTHON) -B ouch_audit.py check-tx build/manifest-$*/hardware_tx.hex build/manifest-$*/tx.txt
+
+$(MANIFEST_SIM): build/manifest-%.vvp: $(RTL) tb_ouch_order_session.sv rtl.f | build
+	$(IVERILOG) $(VFLAGS) -s tb_ouch_order_session -Ptb_ouch_order_session.ORDER_SLOTS=$* \
+		-Ptb_ouch_order_session.CERTIFIED=1 -Ptb_ouch_order_session.REPLAY_HISTORY_DEPTH=5 \
+		-o $@ -f rtl.f tb_ouch_order_session.sv
+
+lint-manifest:
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL --top-module ouch_certified_session -f rtl.f
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL --top-module ouch_certified_session -GORDER_SLOTS=1 -GSOCKET_EPOCH_BITS=2 -f rtl.f
+
+synth-manifest: | build
+	$(YOSYS) -Q -q -T -m slang -l build/manifest-synth.log -p 'read_slang --top ouch_certified_session $(RTL); synth -top ouch_certified_session -noabc; check -assert; stat'
+
+formal-manifest: | build
+	$(YOSYS) -Q -q -T -m slang -l build/manifest-formal.log -p 'read_slang --formal -D FORMAL_RETRY_MANIFEST --top ouch_retry_manifest -G ORDER_SLOTS=2 -G SOCKET_EPOCH_BITS=2 ouch_wire_pkg.sv ouch_retry_manifest.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 14 -set-assumes -prove-asserts -verify'
+
+waveform-manifest: build/manifest-8.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B gen_manifest_vectors.py build/manifest-wave --slots 8
+	$(VVP) $< +vectors=build/manifest-wave +stall_seed=77885 +waves=build/manifest-wave/session.vcd
+	$(PYTHON) -B ouch_audit.py check-tx build/manifest-wave/hardware_tx.hex build/manifest-wave/tx.txt
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/manifest-wave/session.vcd retry-manifest-waveform.svg \
+		--start 6080 --end 7350 --title 'Day 07 · A sequenced peer event invalidates a held retry' \
+		--signal 'tb_ouch_order_session.manifest_live=Current manifest' \
+		--signal 'tb_ouch_order_session.next_sequence=Committed next sequence' \
+		--signal 'tb_ouch_order_session.s_cmd_valid=Local command valid' \
+		--signal 'tb_ouch_order_session.s_cmd_ready=Local command ready' \
+		--signal 'tb_ouch_order_session.retry_enqueued=Native retry enqueue' \
+		--signal 'tb_ouch_order_session.spent_mask=Spent slot mask' \
+		--signal 'tb_ouch_order_session.m_tx_ready=TCP sink ready' \
+		--signal 'tb_ouch_order_session.manifest_notice_status=Native notice status'
+
 CHECKPOINT_SLOTS := 1 4 8 12
 CHECKPOINT_TESTS := $(addprefix test-checkpoint-,$(CHECKPOINT_SLOTS))
 CHECKPOINT_IMAGES := $(addprefix build/checkpoint-,$(addsuffix .vvp,$(CHECKPOINT_SLOTS)))
@@ -229,3 +276,152 @@ test-drain-close: build/drain-close.vvp
 
 build/drain-close.vvp: ouch_wire_pkg.sv ouch_session_drain.sv tb_ouch_drain_close.sv | build
 	$(IVERILOG) $(VFLAGS) -s tb_ouch_drain_close -o $@ $^
+
+SBY ?= sby
+FENCE_RTL := ouch_transport_fence.sv
+FENCE_TB := tb_ouch_transport_fence
+FENCE_LINK_TB := tb_ouch_transport_link
+FENCE_MODELS := gen_transport_vectors.py ouch_transport_model.py gen_ouch_vectors.py ouch_model.py ouch_protocol.py
+FENCE_PROFILES := transport-main transport-small transport-wide
+.PHONY: test-transport lint-transport synth-transport formal-transport waveform-transport $(FENCE_PROFILES)
+
+test: test-transport
+lint: lint-transport
+synth: synth-transport
+waveform: waveform-transport
+
+define fence_case
+build/transport-$(1).vvp: $(FENCE_RTL) $(FENCE_TB).sv | build
+	$(IVERILOG) $(VFLAGS) -s $(FENCE_TB) -P$(FENCE_TB).GENERATION_W=$(2) -P$(FENCE_TB).OFFSET_W=$(3) -o $$@ $$^
+
+build/transport-$(1).hex: $(FENCE_MODELS) | build
+	$(PYTHON) -B gen_transport_vectors.py $$@ --generation-width $(2) --offset-width $(3) --seed $(4)
+
+transport-$(1): build/transport-$(1).vvp build/transport-$(1).hex
+	$(VVP) $$< +tape=build/transport-$(1).hex
+endef
+
+$(eval $(call fence_case,main,3,8,703119))
+$(eval $(call fence_case,small,2,4,72971))
+$(eval $(call fence_case,wide,4,16,79537))
+
+build/transport-link.vvp: $(RTL) $(FENCE_LINK_TB).sv rtl.f | build
+	$(IVERILOG) $(VFLAGS) -s $(FENCE_LINK_TB) -o $@ -f rtl.f $(FENCE_LINK_TB).sv
+
+build/transport-native/native.hex: $(FENCE_MODELS) | build
+	$(PYTHON) -B gen_transport_vectors.py build/transport-native --native
+
+test-transport: $(FENCE_PROFILES) build/transport-link.vvp build/transport-native/native.hex
+	$(VVP) build/transport-link.vvp +inputs=build/transport-native
+
+lint-transport:
+	$(VERILATOR) --lint-only -Wall --top-module ouch_transport_fence $(FENCE_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module ouch_transport_fence -GGENERATION_W=1 -GOFFSET_W=2 $(FENCE_RTL)
+
+synth-transport: | build
+	$(YOSYS) -Q -q -T -m slang -l build/transport-synth.log -p 'read_slang --top ouch_transport_fence $(FENCE_RTL); synth -top ouch_transport_fence -noabc; check -assert; stat'
+
+formal-transport: | build
+	$(SBY) -f --prefix build/transport-proof transport_fence.sby
+
+waveform-transport: build/transport-link.vvp build/transport-native/native.hex
+	$(VVP) $< +inputs=build/transport-native +wave=build/transport-link.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/transport-link.vcd transport-waveform.svg \
+		--start 1110 --end 2660 --title 'Generation fence · An old socket tail cannot enter the replacement Soup stream' \
+		--signal '$(FENCE_LINK_TB).generation=Current generation' \
+		--signal '$(FENCE_LINK_TB).transport_state=Transport state' \
+		--signal '$(FENCE_LINK_TB).link_tx_valid=Adapter TX valid' \
+		--signal '$(FENCE_LINK_TB).link_tx_ready=Adapter TX ready' \
+		--signal '$(FENCE_LINK_TB).link_rx_valid=Adapter RX valid' \
+		--signal '$(FENCE_LINK_TB).link_rx_generation=Offered RX generation' \
+		--signal '$(FENCE_LINK_TB).report_valid=RX verdict valid' \
+		--signal '$(FENCE_LINK_TB).report_status=RX verdict status' \
+		--signal '$(FENCE_LINK_TB).rx_next=Accepted RX byte offset' \
+		--signal '$(FENCE_LINK_TB).replaying=Native replay' \
+		--signal '$(FENCE_LINK_TB).next_sequence=Committed Soup next' \
+		--signal '$(FENCE_LINK_TB).pending_count=Unresolved native commands'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/transport-link.vcd transport-logout-waveform.svg \
+		--start 3740 --end 3840 --title 'Native logout waits for adapter handoff before socket close' \
+		--signal '$(FENCE_LINK_TB).core_close=Native close intent' \
+		--signal '$(FENCE_LINK_TB).core_up=Native transport up' \
+		--signal '$(FENCE_LINK_TB).link_tx_valid=Adapter TX valid' \
+		--signal '$(FENCE_LINK_TB).link_tx_ready=Adapter TX ready' \
+		--signal '$(FENCE_LINK_TB).link_tx_last=Adapter TX last' \
+		--signal '$(FENCE_LINK_TB).close_valid=Adapter close request' \
+		--signal '$(FENCE_LINK_TB).close_reason=Close reason' \
+		--signal '$(FENCE_LINK_TB).transport_state=Transport state'
+
+MAILBOX_RTL := ouch_wire_pkg.sv ouch_command_mailbox.sv
+MAILBOX_TB := tb_ouch_command_mailbox
+MAILBOX_NATIVE_TB := tb_native_ouch_mailbox
+MAILBOX_MODELS := command_mailbox_model.py command_mailbox_vectors.py ouch_model.py
+MAILBOX_NATIVE_MODELS := gen_native_mailbox.py gen_ouch_vectors.py ouch_model.py ouch_protocol.py
+MAILBOX_PROFILES := mailbox-main mailbox-narrow mailbox-wide
+.PHONY: test-command-mailbox lint-command-mailbox synth-command-mailbox formal-command-mailbox mailbox-waveform $(MAILBOX_PROFILES)
+
+test: test-command-mailbox
+lint: lint-command-mailbox
+synth: synth-command-mailbox
+waveform: mailbox-waveform
+
+define mailbox_case
+build/mailbox-$(1).vvp: $(MAILBOX_RTL) $(MAILBOX_TB).sv | build
+	$(IVERILOG) $(VFLAGS) -s $(MAILBOX_TB) -P$(MAILBOX_TB).PRODUCERS=$(2) -P$(MAILBOX_TB).DEPTH=$(3) \
+		-P$(MAILBOX_TB).ORDER_SLOTS=$(4) -o $$@ $$^
+
+build/mailbox-$(1).hex: $(MAILBOX_MODELS) | build
+	$(PYTHON) -B command_mailbox_vectors.py $$@ --producers $(2) --depth $(3) --slots $(4) --seed $(5)
+
+mailbox-$(1): build/mailbox-$(1).vvp build/mailbox-$(1).hex
+	$(VVP) $$< +tape=build/mailbox-$(1).hex
+endef
+
+$(eval $(call mailbox_case,main,3,3,4,70343))
+$(eval $(call mailbox_case,narrow,2,1,2,142789))
+$(eval $(call mailbox_case,wide,5,4,6,67321))
+
+build/mailbox-native.vvp: $(RTL) $(MAILBOX_NATIVE_TB).sv rtl.f | build
+	$(IVERILOG) $(VFLAGS) -s $(MAILBOX_NATIVE_TB) -o $@ -f rtl.f $(MAILBOX_NATIVE_TB).sv
+
+build/mailbox-native/mailbox.hex: $(MAILBOX_NATIVE_MODELS) | build
+	$(PYTHON) -B gen_native_mailbox.py build/mailbox-native
+
+test-command-mailbox: $(MAILBOX_PROFILES) build/mailbox-native.vvp build/mailbox-native/mailbox.hex
+	$(VVP) build/mailbox-native.vvp +inputs=build/mailbox-native
+
+lint-command-mailbox:
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM --top-module ouch_command_mailbox $(MAILBOX_RTL)
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM --top-module ouch_command_mailbox \
+		-GPRODUCERS=1 -GDEPTH=1 -GORDER_SLOTS=1 -GGENERATION_W=1 $(MAILBOX_RTL)
+
+synth-command-mailbox: | build
+	$(YOSYS) -Q -q -T -m slang -l build/mailbox-synth.log -p 'read_slang --top ouch_command_mailbox $(MAILBOX_RTL); synth -top ouch_command_mailbox -noabc; check -assert; stat'
+
+formal-command-mailbox: | build
+	$(SBY) -f --prefix build/mailbox-proof command_mailbox.sby
+
+mailbox-waveform: build/mailbox-native.vvp build/mailbox-native/mailbox.hex ../scripts/render_vcd_waveform.py
+	$(VVP) $< +inputs=build/mailbox-native +wave=build/mailbox-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/mailbox-native.vcd command-mailbox-waveform.svg \
+		--start 1160 --end 1405 --title 'OUCH mailbox · Independent receipts under native serializer backpressure' \
+		--signal '$(MAILBOX_NATIVE_TB).s_valid=Producer offers' \
+		--signal '$(MAILBOX_NATIVE_TB).queue_depths=Per-producer queue depths' \
+		--signal '$(MAILBOX_NATIVE_TB).native_cmd_valid=Native offer' \
+		--signal '$(MAILBOX_NATIVE_TB).native_cmd_ready=Native ready' \
+		--signal '$(MAILBOX_NATIVE_TB).native_ref=Offered order reference' \
+		--signal '$(MAILBOX_NATIVE_TB).highest_order_ref=Committed reference high-water' \
+		--signal '$(MAILBOX_NATIVE_TB).m_tx_ready=TCP sink ready' \
+		--signal '$(MAILBOX_NATIVE_TB).result_valid=Producer receipts valid' \
+		--signal '$(MAILBOX_NATIVE_TB).result_ready=Producer receipts ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/mailbox-native.vcd command-mailbox-lease-waveform.svg \
+		--start 2370 --end 2730 --title 'OUCH mailbox · A completed fill releases the slot for a new owner generation' \
+		--signal '$(MAILBOX_NATIVE_TB).next_sequence=Native committed next sequence' \
+		--signal '$(MAILBOX_NATIVE_TB).live_count=Native live orders' \
+		--signal '$(MAILBOX_NATIVE_TB).c_valid=Ownership change offered' \
+		--signal '$(MAILBOX_NATIVE_TB).ctl_valid=Ownership receipt valid' \
+		--signal '$(MAILBOX_NATIVE_TB).ctl_status=Ownership receipt status' \
+		--signal '$(MAILBOX_NATIVE_TB).slot_generations=Packed slot generations' \
+		--signal '$(MAILBOX_NATIVE_TB).s_valid=Producer offers' \
+		--signal '$(MAILBOX_NATIVE_TB).result_valid=Producer receipts valid' \
+		--signal '$(MAILBOX_NATIVE_TB).native_cmd_valid=Native offer' \
+		--signal '$(MAILBOX_NATIVE_TB).native_ref=Offered order reference'

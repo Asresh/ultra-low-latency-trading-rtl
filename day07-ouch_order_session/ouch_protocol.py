@@ -52,6 +52,9 @@ class Status(IntEnum):
     REPLAY_WINDOW = 29
     REPLAY_DIVERGED = 30
     REPLAY_FENCE = 31
+    RECOVERY_REQUIRED = 32
+    RECOVERY_STALE = 33
+    RECOVERY_SPENT = 34
 
 
 class Direction(IntEnum):

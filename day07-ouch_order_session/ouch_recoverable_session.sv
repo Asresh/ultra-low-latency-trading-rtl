@@ -74,7 +74,7 @@ module ouch_recoverable_session #(
         initial $fatal(1,"recoverable sessions require 1..255 order slots and exact replay");
     end
 
-    wire block_session, archive_can_export, archive_can_import;
+    wire block_session, archive_can_export, archive_can_import, unused_retry_enqueued;
     wire restore_slot_valid, restore_meta_valid;
     wire [7:0] inspect_slot, restore_slot;
     order_state_t inspected_order, restore_order;
@@ -115,6 +115,7 @@ module ouch_recoverable_session #(
         .ORDER_SLOTS(ORDER_SLOTS), .TX_HEARTBEAT_TICKS(TX_HEARTBEAT_TICKS),
         .RX_TIMEOUT_TICKS(RX_TIMEOUT_TICKS), .REPLAY_HISTORY_DEPTH(REPLAY_HISTORY_DEPTH)
     ) engine (
+        .retry_policy_status(ouch_wire_pkg::ST_OK), .retry_enqueued(unused_retry_enqueued),
         .transport_up(effective_link), .session_id(native_session), .next_sequence(native_next),
         .market_open(native_market), .query_view(native_view), .highest_order_ref(native_highest),
         .live_count(native_live), .pending_count(native_pending),

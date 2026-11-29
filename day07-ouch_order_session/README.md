@@ -109,6 +109,19 @@ checks the native checkpoint after the final Soup logout transfer.
 
 See the [checkpoint format, hardware interface, recovery example, and checked waveform](checkpoint-recovery.md). Run `make test-checkpoint` to export RTL data, simulate a reset with corrupt and partial imports, restore the captured image and verify the retried venue packets. The original `ouch_order_session` remains the direct entry point for an adapter that manages its reset and reconciliation externally.
 
+## Reconnect retry authorization
+
+The optional [certified retry session](retry-manifest.md) requires a host reconciliation manifest before retransmitting a pending order command. Its [checked waveform](retry-manifest-waveform.svg) shows a venue event invalidating a previously eligible retry before native enqueue.
+
+The optional [transport generation fence](transport-fence.md) isolates
+delayed adapter bytes across socket changes and preserves the held TX
+record until the old adapter consumes it.
+
+The optional [multi-producer command mailbox](command-mailbox.md) lets
+several strategy engines safely share one OUCH account. It handles
+per-producer queueing, quiescent slot handoff, native order-reference
+allocation, and independent receipts while forwarding the full notice stream.
+
 ## Wire subset
 
 Lengths below are the Soup length field. OUCH integers are network-endian. Fixed-width text is transmitted in its specified byte order. Prices use four implied decimal places. The supported positive limit range ends at 1,999,999,900 integer units.

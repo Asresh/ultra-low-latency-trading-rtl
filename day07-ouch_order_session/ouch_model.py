@@ -600,7 +600,7 @@ class Session:
         self.state = SessionState.LOGIN_WAIT
         return None, request.encode()
 
-    def command(self, cmd: Command) -> tuple[Notice, bytes]:
+    def command(self, cmd: Command, *, retry_policy: Status = Status.OK) -> tuple[Notice, bytes]:
         """Apply a local order command with the current admission and session policy."""
         status = Status.OK
         if cmd.kind != CommandKind.QUERY:
@@ -608,6 +608,8 @@ class Session:
                 status = Status.NOT_ACTIVE
             elif cmd.kind in (CommandKind.ENTER, CommandKind.REPLACE):
                 status = self.admission
+            elif cmd.kind == CommandKind.RETRY:
+                status = retry_policy
         notice, emitted = self.store.command(cmd, status, self.admission)
         if notice.status != Status.OK:
             self.metrics.add("local_rejects")

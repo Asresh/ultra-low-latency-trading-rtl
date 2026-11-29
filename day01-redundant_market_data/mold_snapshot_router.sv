@@ -42,7 +42,8 @@ module mold_snapshot_router #(
     output wire [EPOCH_W-1:0] monitor_epoch,
     output wire [63:0] monitor_sequence,
     output wire [31:0] monitor_stale, monitor_gap, monitor_delivered, monitor_buffered,
-    output logic [31:0] invalid_slots
+    output logic [31:0] invalid_slots,
+    output wire [SLOTS-1:0] route_quarantined
 );
     localparam integer INDEX_W = SLOTS > 1 ? $clog2(SLOTS) : 1;
     localparam integer PTR_W = DELTAS > 1 ? $clog2(DELTAS) : 1;
@@ -83,6 +84,7 @@ module mold_snapshot_router #(
 
     wire monitor_key_ok = int'(monitor_slot) < SLOTS;
     wire [INDEX_W-1:0] monitor_index = monitor_key_ok ? INDEX_W'(monitor_slot) : '0;
+    assign route_quarantined = rst ? '0 : quarantined;
     assign monitor_valid = !rst && monitor_key_ok;
     assign monitor_known = monitor_valid && known[monitor_index];
     assign monitor_quarantined = monitor_valid && quarantined[monitor_index];

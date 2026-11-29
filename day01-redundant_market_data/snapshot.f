@@ -1,2 +1,3 @@
 mold_snapshot_router.sv
+mold_snapshot_cutover_core.sv
 mold_snapshot_cutover.sv

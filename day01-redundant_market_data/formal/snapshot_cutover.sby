@@ -13,10 +13,12 @@ safety: abc bmc3
 examples: smtbmc boolector
 
 [script]
-read -formal -sv mold_snapshot_router.sv mold_snapshot_cutover.sv formal_snapshot_cutover.sv
+read -formal -sv mold_snapshot_router.sv mold_snapshot_cutover_core.sv mold_snapshot_cutover.sv formal_snapshot_cutover.sv
 prep -top formal_snapshot_cutover
 
 [files]
 ../mold_snapshot_router.sv
+../mold_snapshot_cutover_core.sv
+../mold_snapshot_crc.svh
 ../mold_snapshot_cutover.sv
 formal_snapshot_cutover.sv

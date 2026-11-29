@@ -13,6 +13,7 @@ GUARD_AUX := $(filter-out mold_pair_ram.sv,$(GUARD_RTL))
 GUARD_HEADER := mold_recovery_codes.svh
 GUARD_TB := tb_mold_recovery_guard
 SNAPSHOT_RTL := $(shell cat snapshot.f)
+SNAPSHOT_CRC := mold_snapshot_crc.svh
 SNAPSHOT_TB := tb_mold_snapshot_cutover
 SNAPSHOT_SCOPE := tb_snapshot_receiver_demo
 
@@ -208,20 +209,20 @@ waveform-recovery-guard: $(BUILD)/recovery-guard.vvp ../scripts/render_vcd_wavef
 
 .PHONY: test-snapshot test-snapshot-demo lint-snapshot synth-snapshot formal-snapshot waveform-snapshot
 
-$(BUILD)/snapshot-cutover.vvp: $(SNAPSHOT_TB).sv $(SNAPSHOT_RTL) snapshot.f
+$(BUILD)/snapshot-cutover.vvp: $(SNAPSHOT_TB).sv $(SNAPSHOT_RTL) $(SNAPSHOT_CRC) snapshot.f
 	mkdir -p $(BUILD)
 	$(IVERILOG) -g2012 -s $(SNAPSHOT_TB) -o $@ -f snapshot.f $<
 
-$(BUILD)/snapshot-single.vvp: $(SNAPSHOT_TB).sv $(SNAPSHOT_RTL) snapshot.f
+$(BUILD)/snapshot-single.vvp: $(SNAPSHOT_TB).sv $(SNAPSHOT_RTL) $(SNAPSHOT_CRC) snapshot.f
 	mkdir -p $(BUILD)
 	$(IVERILOG) -g2012 -s $(SNAPSHOT_TB) -P$(SNAPSHOT_TB).DELTAS=1 -o $@ -f snapshot.f $<
 
-$(BUILD)/snapshot-default.vvp: $(SNAPSHOT_TB).sv $(SNAPSHOT_RTL) snapshot.f
+$(BUILD)/snapshot-default.vvp: $(SNAPSHOT_TB).sv $(SNAPSHOT_RTL) $(SNAPSHOT_CRC) snapshot.f
 	mkdir -p $(BUILD)
 	$(IVERILOG) -g2012 -s $(SNAPSHOT_TB) -P$(SNAPSHOT_TB).EPOCH_W=16 -P$(SNAPSHOT_TB).WAIT_W=16 \
 		-P$(SNAPSHOT_TB).DELTAS=8 -P$(SNAPSHOT_TB).MAX_ROWS=16 -o $@ -f snapshot.f $<
 
-$(BUILD)/snapshot-demo.vvp: $(SNAPSHOT_SCOPE).sv $(RTL) $(MULTI_RTL) $(SNAPSHOT_RTL) rtl.f multisession.f snapshot.f
+$(BUILD)/snapshot-demo.vvp: $(SNAPSHOT_SCOPE).sv $(RTL) $(MULTI_RTL) $(SNAPSHOT_RTL) $(SNAPSHOT_CRC) rtl.f multisession.f snapshot.f
 	mkdir -p $(BUILD)
 	$(IVERILOG) -g2012 -s $(SNAPSHOT_SCOPE) -o $@ -f rtl.f -f multisession.f -f snapshot.f $<
 
@@ -341,3 +342,77 @@ waveform-copy-integrity: $(BUILD)/integrity/native.vvp ../scripts/render_vcd_wav
 		--signal '$(COPY_NATIVE).event_valid=Market event valid' \
 		--signal '$(COPY_NATIVE).event_slot=Market event slot' \
 		--signal '$(COPY_NATIVE).output_sequence=Market sequence'
+
+BOOK_RTL := $(shell cat book.f)
+BOOK_NATIVE := tb_snapshot_market_book
+BOOK_STAGE := tb_mold_book_restore
+BOOK_SEED ?= 61291
+BOOK_EVENTS ?= 128
+
+.PHONY: test-book lint-book synth-book formal-book waveform-book
+
+regress: test-book
+lint: lint-book
+synth: synth-book
+formal: formal-book
+waveform: waveform-book
+
+$(BUILD)/book/native-%.vvp: $(BOOK_NATIVE).sv $(RTL) $(MULTI_RTL) $(SNAPSHOT_RTL) $(BOOK_RTL) \
+                              $(SNAPSHOT_CRC) rtl.f multisession.f snapshot.f book.f
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(BOOK_NATIVE) -P$(BOOK_NATIVE).ORDERS=$* -o $@ \
+		-f rtl.f -f multisession.f -f snapshot.f -f book.f $<
+
+$(BUILD)/book/stage.vvp: $(BOOK_STAGE).sv mold_book_restore.sv $(SNAPSHOT_CRC)
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(BOOK_STAGE) -o $@ mold_book_restore.sv $<
+
+test-book: $(BUILD)/book/stage.vvp $(BUILD)/book/native-5.vvp $(BUILD)/book/native-8.vvp
+	$(VVP) $(BUILD)/book/stage.vvp
+	$(PYTHON) -B staged_book_verify.py build $(BUILD)/book/five --orders 5 --seed $(BOOK_SEED) --events $(BOOK_EVENTS)
+	$(VVP) $(BUILD)/book/native-5.vvp +out=$(BUILD)/book/five
+	$(PYTHON) -B staged_book_verify.py check $(BUILD)/book/five
+	$(PYTHON) -B staged_book_verify.py build $(BUILD)/book/eight --orders 8 --seed $(BOOK_SEED) --events $(BOOK_EVENTS)
+	$(VVP) $(BUILD)/book/native-8.vvp +out=$(BUILD)/book/eight
+	$(PYTHON) -B staged_book_verify.py check $(BUILD)/book/eight
+
+lint-book:
+	$(VERILATOR) --lint-only -Wall --top-module snapshot_market_book -f rtl.f -f multisession.f -f snapshot.f -f book.f
+
+synth-book:
+	mkdir -p $(BUILD)/book
+	$(YOSYS) -ql $(BUILD)/book/synth.log -m slang -p 'read_slang --top snapshot_market_book $(RTL) $(MULTI_RTL) $(SNAPSHOT_RTL) $(BOOK_RTL); synth -top snapshot_market_book -noabc; check -assert; stat'
+
+formal-book:
+	mkdir -p $(BUILD)/book
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/book/formal staged_book.sby
+
+waveform-book: $(BUILD)/book/native-5.vvp
+	$(PYTHON) -B staged_book_verify.py build $(BUILD)/book/wave --orders 5 --events 0 --waveform
+	$(VVP) $< +out=$(BUILD)/book/wave +waves=$(BUILD)/book/wave/native.vcd
+	$(PYTHON) -B staged_book_verify.py check $(BUILD)/book/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/book/wave/native.vcd docs/staged-book-cutover.svg \
+		--start 1240 --end 2600 --title 'Selected book publishes before buffered wire deltas apply' \
+		--signal '$(BOOK_NATIVE).stage_active=Private Restore Active' \
+		--signal '$(BOOK_NATIVE).route_fenced=Fenced Slot Mask' \
+		--signal '$(BOOK_NATIVE).book_available=Available Slot Mask' \
+		--signal '$(BOOK_NATIVE).delta_used=Buffered Native Deltas' \
+		--signal '$(BOOK_NATIVE).publish_enable=Publish Permission' \
+		--signal '$(BOOK_NATIVE).dut.displayed_book.stage_publish=Physical Publish' \
+		--signal '$(BOOK_NATIVE).receipt_valid=Receipt Valid' \
+		--signal '$(BOOK_NATIVE).receipt_slot=Receipt Slot' \
+		--signal '$(BOOK_NATIVE).receipt_sequence=Receipt Sequence' \
+		--signal '$(BOOK_NATIVE).query_status=Query Verdict' \
+		--signal '$(BOOK_NATIVE).query_shares=Shares Returned'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/book/wave/native.vcd docs/staged-book-quarantine.svg \
+		--start 3700 --end 4050 --title 'A late sequence gap keeps a published image unavailable' \
+		--signal '$(BOOK_NATIVE).dut.restore_valid=Restore Valid' \
+		--signal '$(BOOK_NATIVE).dut.restore_kind=Restore Kind' \
+		--signal '$(BOOK_NATIVE).dut.restore_ready=Restore Ready' \
+		--signal '$(BOOK_NATIVE).scope_gap=Late Route Gap' \
+		--signal '$(BOOK_NATIVE).dut.displayed_book.stage_publish=Physical Publish' \
+		--signal '$(BOOK_NATIVE).route_fenced=Fenced Slot Mask' \
+		--signal '$(BOOK_NATIVE).route_quarantined=Quarantined Slot Mask' \
+		--signal '$(BOOK_NATIVE).book_available=Available Slot Mask' \
+		--signal '$(BOOK_NATIVE).done_status=Cutover Verdict' \
+		--signal '$(BOOK_NATIVE).query_status=Query Verdict'

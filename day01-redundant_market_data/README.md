@@ -144,6 +144,10 @@ The optional recovery transport guard qualifies entire reply datagrams against a
 
 The optional snapshot coordinator validates order-book rows before staging them, fences the old slot, installs the new receiver epoch, and releases contiguous deltas after the book commit. A real receiver fixture restores a checksummed image and verifies the rebuilt order table across sequence wrap. [Protocol, host image format and checked waveform](docs/snapshot-cutover.md)
 
+## Queryable displayed order book
+
+The `snapshot_market_book` top connects native MoldUDP64/ITCH input and snapshot cutover to a synthesizable per-slot order table. A checked MSN1 image loads into a private bank. The selected slot publishes it on one clock edge and applies contiguous decoded events after that boundary. A live update that cannot be reconciled freezes that slot's book, and the query port reports its first fault and sequence. Order-reference lookup and best-price queries support a feed operator checking a recovered book before downstream consumers resume. [Book interfaces, verification and measured waveforms](docs/staged-book.md)
+
 ## Exact redundant-feed copy evidence
 
 The optional integrity receiver keeps exact per-session bytes across the reorder and retired windows. It distinguishes live A, live B, and admitted repair, reports the first differing byte of a late copy, and tracks evidence loss separately from market-data flow. [Interfaces, operations example and checked waveforms](docs/copy-integrity.md)

@@ -308,7 +308,7 @@ module tb_dma_banked #(
 
         prepare(BULK,1,0,16'h0302,11,payload_base(BULK)+64'h950,64'h08ff0003,0,0);
         publish(BULK);
-        while (!dut.output_valid[BULK]) @(negedge clk);
+        while (!dut.core.output_valid[BULK]) @(negedge clk);
         if (BANKS > 2 && packet_bank != 1)
             $fatal(1,"egress owner changed after peer reached the arbiter");
         packet_ready = 1;
@@ -429,7 +429,7 @@ module tb_dma_banked #(
         if ($value$plusargs("waves=%s",wave)) begin
             $dumpfile(wave);
             $dumpvars(1,tb_dma_banked);
-            $dumpvars(1,tb_dma_banked.dut.memory_fabric);
+            $dumpvars(1,tb_dma_banked.dut.core.memory_fabric);
         end
         if ($test$plusargs("notifications")) begin
             notification_fixture();

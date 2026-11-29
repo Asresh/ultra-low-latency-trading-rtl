@@ -12,3 +12,6 @@ dma_cq_notifications.sv
 dma_banked_cq_notify.sv
 dma_axil_control.sv
 banked_host_dma_axil.sv
+dma_axi_fault_events.sv
+dma_fault_journal.sv
+banked_host_dma_observed.sv

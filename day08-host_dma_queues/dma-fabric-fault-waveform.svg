@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="555" viewBox="0 0 1160 555" role="img" aria-labelledby="wave-title">
+<title id="wave-title">DMA fault evidence · Simultaneous ambiguous responses stay in separate fabric journals</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">DMA fault evidence · Simultaneous ambiguous responses stay in separate fabric journals</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Unowned R injected</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Premature B injected</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Native read quarantine</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Native write quarantine</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Pending journal bitmap</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Host report valid</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Report is fabric-level</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Report direction</text>
+<rect x="22" y="424" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="449.00" class="" text-anchor="start">Captured incident reason</text>
+<path class="ruler" d="M218.00 80V469"/>
+<text x="218.00" y="493.00" class="axis" text-anchor="middle">1720</text>
+<path class="ruler" d="M343.38 80V469"/>
+<text x="343.38" y="493.00" class="axis" text-anchor="middle">1740</text>
+<path class="ruler" d="M468.76 80V469"/>
+<text x="468.76" y="493.00" class="axis" text-anchor="middle">1760</text>
+<path class="ruler" d="M594.14 80V469"/>
+<text x="594.14" y="493.00" class="axis" text-anchor="middle">1780</text>
+<path class="ruler" d="M719.52 80V469"/>
+<text x="719.52" y="493.00" class="axis" text-anchor="middle">1800</text>
+<path class="ruler" d="M844.90 80V469"/>
+<text x="844.90" y="493.00" class="axis" text-anchor="middle">1820</text>
+<path class="ruler" d="M970.28 80V469"/>
+<text x="970.28" y="493.00" class="axis" text-anchor="middle">1840</text>
+<path class="ruler" d="M1127.00 80V469"/>
+<text x="1127.00" y="493.00" class="axis" text-anchor="middle">1865</text>
+<path class="trace" d="M218.00 111.00H343.38"/>
+<path class="edge" d="M343.38 111.00V89.00"/>
+<path class="trace" d="M343.38 89.00H406.07"/>
+<path class="edge" d="M406.07 89.00V111.00"/>
+<path class="trace" d="M406.07 111.00H1127.00"/>
+<path class="trace" d="M218.00 154.00H343.38"/>
+<path class="edge" d="M343.38 154.00V132.00"/>
+<path class="trace" d="M343.38 132.00H406.07"/>
+<path class="edge" d="M406.07 132.00V154.00"/>
+<path class="trace" d="M406.07 154.00H1127.00"/>
+<path class="trace" d="M218.00 197.00H374.72"/>
+<path class="edge" d="M374.72 197.00V175.00"/>
+<path class="trace" d="M374.72 175.00H1127.00"/>
+<path class="trace" d="M218.00 240.00H374.72"/>
+<path class="edge" d="M374.72 240.00V218.00"/>
+<path class="trace" d="M374.72 218.00H1127.00"/>
+<path class="bus" d="M218.00 272.00L223.00 260.00H369.72L374.72 272.00L369.72 284.00H223.00Z"/>
+<text x="296.36" y="276.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M374.72 272.00L379.72 260.00H1122.00L1127.00 272.00L1122.00 284.00H379.72Z"/>
+<text x="750.86" y="276.00" class="value" text-anchor="middle">0x30</text>
+<path class="trace" d="M218.00 326.00H500.10"/>
+<path class="edge" d="M500.10 326.00V304.00"/>
+<path class="trace" d="M500.10 304.00H750.86"/>
+<path class="edge" d="M750.86 304.00V326.00"/>
+<path class="trace" d="M750.86 326.00H876.24"/>
+<path class="edge" d="M876.24 326.00V304.00"/>
+<path class="trace" d="M876.24 304.00H1127.00"/>
+<path class="edge" d="M1127.00 304.00V326.00"/>
+<path class="trace" d="M218.00 369.00H500.10"/>
+<path class="edge" d="M500.10 369.00V347.00"/>
+<path class="trace" d="M500.10 347.00H1127.00"/>
+<path class="trace" d="M218.00 412.00H876.24"/>
+<path class="edge" d="M876.24 412.00V390.00"/>
+<path class="trace" d="M876.24 390.00H1127.00"/>
+<path class="bus" d="M218.00 444.00L223.00 432.00H495.10L500.10 444.00L495.10 456.00H223.00Z"/>
+<text x="359.05" y="448.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M500.10 444.00L505.10 432.00H871.24L876.24 444.00L871.24 456.00H505.10Z"/>
+<text x="688.17" y="448.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M876.24 444.00L881.24 432.00H1122.00L1127.00 444.00L1122.00 456.00H881.24Z"/>
+<text x="1001.62" y="448.00" class="value" text-anchor="middle">0x4</text>
+<text x="1127.00" y="519.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

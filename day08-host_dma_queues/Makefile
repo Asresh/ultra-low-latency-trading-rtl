@@ -366,3 +366,78 @@ waveform-linked: $(LINKED_BENCH) $(LINKED_BUILD)/vectors.txt ../scripts/render_v
 		--signal 'tb_dma_axil.block_write_response=Memory holds B' \
 		--signal 'tb_dma_axil.bvalid=Memory B valid' \
 		--signal 'tb_dma_axil.native_cq0=Linked queue committed CQ tail'
+
+SBY ?= sby
+FAULT_BUILD := $(BUILD)/faults
+FAULT_TB := tb_dma_fault_journal
+FAULT_NATIVE := tb_native_dma_faults
+FAULT_CASES := fault-main fault-solo fault-wide
+.PHONY: test-faults lint-faults synth-faults formal-faults waveform-faults $(FAULT_CASES)
+test: test-faults
+lint: lint-faults
+synth: synth-faults
+waveform: waveform-faults
+
+$(FAULT_BUILD):
+	mkdir -p $@
+
+define fault_case
+$(FAULT_BUILD)/$(1).vvp: dma_fault_journal.sv $(FAULT_TB).sv | $(FAULT_BUILD)
+	$(IVERILOG) -g2012 -s $(FAULT_TB) -P$(FAULT_TB).BANKS=$(2) -P$(FAULT_TB).DEPTH=$(3) -o $$@ $$^
+
+$(FAULT_BUILD)/$(1).hex: dma_fault_journal_vectors.py | $(FAULT_BUILD)
+	$(PYTHON) -B dma_fault_journal_vectors.py $$@ --banks $(2) --depth $(3) --seed $(4)
+
+fault-$(1): $(FAULT_BUILD)/$(1).vvp $(FAULT_BUILD)/$(1).hex
+	$(VVP) $$< +tape=$(FAULT_BUILD)/$(1).hex
+endef
+
+$(eval $(call fault_case,main,3,3,82931))
+$(eval $(call fault_case,solo,1,1,82997))
+$(eval $(call fault_case,wide,5,4,83113))
+
+$(FAULT_BUILD)/native.vvp: $(RTL) rtl.f $(FAULT_NATIVE).sv $(MEMORY_MODEL) $(HEADERS) | $(FAULT_BUILD)
+	$(IVERILOG) -g2012 -I. -s $(FAULT_NATIVE) -o $@ -f rtl.f $(FAULT_NATIVE).sv $(MEMORY_MODEL)
+
+test-faults: $(FAULT_CASES) $(FAULT_BUILD)/native.vvp
+	$(VVP) $(FAULT_BUILD)/native.vvp +capture=$(FAULT_BUILD)/records.txt +trace=$(FAULT_BUILD)/bus.txt
+	$(PYTHON) -B audit_dma_faults.py $(FAULT_BUILD)/records.txt --banks 2 \
+		--verify-native-trace $(FAULT_BUILD)/bus.txt > $(FAULT_BUILD)/audit.json
+
+lint-faults:
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module banked_host_dma_observed -f rtl.f
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module banked_host_dma_observed \
+		-GBANKS=1 -GJOURNAL_DEPTH=1 -GSEQ_W=1 -GDROP_W=1 -f rtl.f
+
+synth-faults: | $(FAULT_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(FAULT_BUILD)/synth.log -p 'read_slang -I. --top banked_host_dma_observed $(RTL); synth -top banked_host_dma_observed -noabc; check -assert; stat'
+
+formal-faults: | $(FAULT_BUILD)
+	$(SBY) -f --prefix $(FAULT_BUILD)/journal-proof dma_fault_journal.sby
+
+waveform-faults: $(FAULT_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
+	$(VVP) $< +wave=$(FAULT_BUILD)/native.vcd +capture=$(FAULT_BUILD)/wave-records.txt +trace=$(FAULT_BUILD)/wave-bus.txt
+	$(PYTHON) -B audit_dma_faults.py $(FAULT_BUILD)/wave-records.txt --banks 2 \
+		--verify-native-trace $(FAULT_BUILD)/wave-bus.txt > $(FAULT_BUILD)/wave-audit.json
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(FAULT_BUILD)/native.vcd dma-owned-fault-waveform.svg \
+		--start 348 --end 1060 --title 'DMA fault evidence · A stalled audit sink preserves a local CQ error and peer rollover' \
+		--signal '$(FAULT_NATIVE).bvalid=AXI write response valid' \
+		--signal '$(FAULT_NATIVE).bresp=AXI write response status' \
+		--signal '$(FAULT_NATIVE).fatal_zero=Bank 0 fatal code' \
+		--signal '$(FAULT_NATIVE).cq_zero=Bank 0 committed CQ tail' \
+		--signal '$(FAULT_NATIVE).cq_one=Bank 1 committed CQ tail' \
+		--signal '$(FAULT_NATIVE).pending_domains=Pending journal bitmap' \
+		--signal '$(FAULT_NATIVE).report_valid=Host report valid' \
+		--signal '$(FAULT_NATIVE).report_ready=Host report ready' \
+		--signal '$(FAULT_NATIVE).report_status=Host command status'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(FAULT_BUILD)/native.vcd dma-fabric-fault-waveform.svg \
+		--start 1720 --end 1865 --title 'DMA fault evidence · Simultaneous ambiguous responses stay in separate fabric journals' \
+		--signal '$(FAULT_NATIVE).unsolicited_r=Unowned R injected' \
+		--signal '$(FAULT_NATIVE).unsolicited_b=Premature B injected' \
+		--signal '$(FAULT_NATIVE).axi_read_quarantined=Native read quarantine' \
+		--signal '$(FAULT_NATIVE).axi_write_quarantined=Native write quarantine' \
+		--signal '$(FAULT_NATIVE).pending_domains=Pending journal bitmap' \
+		--signal '$(FAULT_NATIVE).report_valid=Host report valid' \
+		--signal '$(FAULT_NATIVE).report_fabric=Report is fabric-level' \
+		--signal '$(FAULT_NATIVE).report_write=Report direction' \
+		--signal '$(FAULT_NATIVE).detail_kind=Captured incident reason'

@@ -18,6 +18,10 @@ The optional [completion notification broker](completion_notifications.md) coale
 
 The [AXI-Lite control plane](axil_control.md) gives host software per-bank staging, generation-checked doorbells and coherent snapshots. The [doorbell trace](axil-doorbell-waveform.svg) shows a stale write being rejected before it reaches the native queue, and the [snapshot trace](axil-snapshot-waveform.svg) shows an earlier read held through CQ commit.
 
+The [AXI fault evidence journal](dma-fault-journal.md) attributes memory
+faults to their native bank or shared fabric direction. It records exact
+ring cursors and uses a run-qualified acknowledgment for host archival.
+
 ```mermaid
 flowchart LR
     Host["Host rings and doorbells"] --> Queues["Queue table<br/>credits, bounds and IRQ"]

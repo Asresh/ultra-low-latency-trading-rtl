@@ -102,6 +102,116 @@ module banked_host_dma #(
     output wire [BANKS-1:0][63:0] pull_bytes,
     output wire [BANKS-1:0][63:0] push_bytes
 );
+    wire [BANKS-1:0] unused_read_issue,unused_write_issue;
+    banked_host_dma_core #(.BANKS(BANKS),.RING_LOG(RING_LOG),.MAX_PACKET_BYTES(MAX_PACKET_BYTES),
+        .MAX_BURST(MAX_BURST),.CAPTURE_TIMEOUT(CAPTURE_TIMEOUT),.MAX_SEGMENTS(MAX_SEGMENTS),
+        .ENABLE_LINKED_SEGMENTS(ENABLE_LINKED_SEGMENTS)) core
+        (.read_issue(unused_read_issue),.write_issue(unused_write_issue),.*);
+endmodule
+
+/* verilator lint_off DECLFILENAME */
+module banked_host_dma_core #(
+    parameter integer BANKS = 3,
+    parameter integer RING_LOG = 3,
+    parameter integer MAX_PACKET_BYTES = 512,
+    parameter integer MAX_BURST = 16,
+    parameter integer CAPTURE_TIMEOUT = 128,
+    parameter integer MAX_SEGMENTS = 8,
+    parameter bit ENABLE_LINKED_SEGMENTS = 1'b0,
+    localparam integer BANK_W = BANKS > 1 ? $clog2(BANKS) : 1
+) (
+    input wire clk,
+    input wire reset,
+    input wire cfg_valid,
+    output wire cfg_ready,
+    input wire [BANK_W-1:0] cfg_bank,
+    input wire cfg_enable,
+    input wire [63:0] cfg_submission_base,
+    input wire [63:0] cfg_completion_base,
+    input wire [63:0] cfg_payload_low,
+    input wire [63:0] cfg_payload_high,
+    input wire [31:0] cfg_seed,
+    input wire [7:0] cfg_irq_batch,
+    input wire [31:0] cfg_irq_delay,
+    output wire cfg_ack,
+    output wire cfg_ok,
+
+    input wire host_valid,
+    output wire host_ready,
+    input wire [BANK_W-1:0] host_bank,
+    input wire [31:0] host_submit_tail,
+    input wire [31:0] host_complete_head,
+    output wire host_ack,
+    output wire host_ok,
+
+    output wire [BANKS-1:0] inspect_enabled,
+    output wire [BANKS-1:0][31:0] inspect_sq_head,
+    output wire [BANKS-1:0][31:0] inspect_sq_tail,
+    output wire [BANKS-1:0][31:0] inspect_cq_head,
+    output wire [BANKS-1:0][31:0] inspect_cq_tail,
+    output wire [BANKS-1:0][7:0] inspect_irq_backlog,
+    input wire [BANKS-1:0] irq_ack,
+    output wire [BANKS-1:0] irq,
+
+    output wire packet_valid,
+    input wire packet_ready,
+    output wire [63:0] packet_data,
+    output wire [7:0] packet_keep,
+    output wire packet_first,
+    output wire packet_last,
+    output wire [15:0] packet_tag,
+    output wire [BANK_W-1:0] packet_bank,
+    output wire [63:0] packet_cookie,
+
+    output wire [BANKS-1:0] capture_valid,
+    input wire [BANKS-1:0] capture_ready,
+    output wire [BANKS-1:0][15:0] capture_tag,
+    output wire [BANKS-1:0][31:0] capture_length,
+    output wire [BANKS-1:0] capture_abort,
+    input wire [BANKS-1:0] s_packet_valid,
+    output wire [BANKS-1:0] s_packet_ready,
+    input wire [BANKS-1:0][63:0] s_packet_data,
+    input wire [BANKS-1:0][7:0] s_packet_keep,
+    input wire [BANKS-1:0] s_packet_first,
+    input wire [BANKS-1:0] s_packet_last,
+
+    output wire arvalid,
+    input wire arready,
+    output wire [63:0] araddr,
+    output wire [7:0] arlen,
+    output wire [2:0] arsize,
+    output wire [1:0] arburst,
+    input wire rvalid,
+    output wire rready,
+    input wire [63:0] rdata,
+    input wire [1:0] rresp,
+    input wire rlast,
+    output wire awvalid,
+    input wire awready,
+    output wire [63:0] awaddr,
+    output wire [7:0] awlen,
+    output wire [2:0] awsize,
+    output wire [1:0] awburst,
+    output wire wvalid,
+    input wire wready,
+    output wire [63:0] wdata,
+    output wire [7:0] wstrb,
+    output wire wlast,
+    input wire bvalid,
+    output wire bready,
+    input wire [1:0] bresp,
+
+    output wire [BANKS-1:0] busy,
+    output wire [BANKS-1:0][1:0] fatal_code,
+    output wire axi_read_quarantined,
+    output wire axi_write_quarantined,
+    output wire [BANKS-1:0][63:0] cycles,
+    output wire [BANKS-1:0][31:0] completed,
+    output wire [BANKS-1:0][31:0] rejected,
+    output wire [BANKS-1:0][63:0] pull_bytes,
+    output wire [BANKS-1:0][63:0] push_bytes,
+    output wire [BANKS-1:0] read_issue,write_issue
+);
     wire [BANKS-1:0] local_cfg_valid, local_cfg_ready, local_cfg_ack, local_cfg_ok;
     wire [BANKS-1:0] local_host_valid, local_host_ready, local_host_ok, stopped;
     wire [BANKS-1:0] bank_arvalid, bank_arready, bank_rvalid, bank_rready;
@@ -119,6 +229,9 @@ module banked_host_dma #(
         if (BANKS < 1 || BANKS > 256 || RING_LOG < 1 || RING_LOG > 30)
             $fatal(1,"unsupported number of DMA banks or ring depth");
     end
+
+    assign read_issue=bank_arvalid & bank_arready;
+    assign write_issue=bank_awvalid & bank_awready;
 
     assign arsize = 3'd3;
     assign arburst = 2'b01;
@@ -193,5 +306,7 @@ module banked_host_dma #(
         );
     end
 endmodule
+
+/* verilator lint_on DECLFILENAME */
 
 `default_nettype wire

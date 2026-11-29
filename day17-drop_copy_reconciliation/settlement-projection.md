@@ -115,3 +115,33 @@ The linked native fixture generates exact primary and copy events
 through the original RTL. `make formal-settlement` checks 14 edges and
 three witnesses. `make synth-settlement` checks the generic structure.
 `make waveform-settlement` regenerates the measured trace.
+
+## Replay a sealed DCA1 capture
+
+The [archive projector](settlement_archive.py) independently verifies
+each frame and the native replay and checks the detached terminal
+seal before returning any totals. It folds verified MATCH and RESTART
+publications through the same lifecycle rules as the hardware.
+Keep the seal in a separately trusted record. Supply the hardware
+slot count to reproduce its namespace capacity.
+
+```sh
+make test-settlement-archive
+python3 -B settlement_archive.py build/investigator-3/hardware.dca \
+  --seal build/investigator-3/hardware.seal.json --slots 12 --include-rows
+```
+
+The JSON identifies the verified run and tape hash, per-namespace
+balances and lifecycle outcomes, ignored reports, and any projection
+exceptions. A capacity exception means a verified publication could
+not be reflected in this bounded ledger. A conflict or stale/malformed
+publication keeps existing row state and appears in the exception
+count. `--evidence-limit` bounds the attached examples while the
+exception total stays exact.
+
+The replay observes diagnostics published into the native mailbox.
+A public diagnostic can still be held at the capture cutoff,
+so keep the actual hardware transfer log when reconciling a
+partially drained downstream consumer. The projected position
+describes the verified tape from its reset through the captured
+terminal edge.

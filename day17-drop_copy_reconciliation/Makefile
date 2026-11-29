@@ -179,7 +179,7 @@ define settlement_case
 build/settlement-$(1).vvp: $(SETTLEMENT_TB).sv drop_copy_settlement.sv reconcile_defs.svh | build
 	$(IVERILOG) -g2012 -I. -s $(SETTLEMENT_TB) -P$(SETTLEMENT_TB).NAMESPACES=$(2) \
 		-P$(SETTLEMENT_TB).SLOTS=$(3) -o $$@ $$(filter %.sv,$$^)
-build/settlement-$(1).hex: settlement_vectors.py | build
+build/settlement-$(1).hex: settlement_vectors.py settlement_model.py | build
 	$(PYTHON) -B settlement_vectors.py $$@ --namespaces $(2) --slots $(3) --seed $(4)
 .PHONY: settlement-$(1)
 settlement-$(1): build/settlement-$(1).vvp build/settlement-$(1).hex
@@ -217,3 +217,10 @@ waveform-settlement: build/settlement-native.vvp
 		--signal 'tb_native_drop_copy_settlement.m_position=Net position' \
 		--signal 'tb_native_drop_copy_settlement.m_cash=Net cash debit in quote units' \
 		--signal 'tb_native_drop_copy_settlement.occupancy=Retained fingerprints'
+
+.PHONY: test-settlement-archive
+test-settlement: test-settlement-archive
+
+test-settlement-archive: test-investigator
+	$(PYTHON) -B settlement_archive.py build/investigator-3/hardware.dca \
+		--seal build/investigator-3/hardware.seal.json --slots 12 --include-rows > build/settlement-archive.json

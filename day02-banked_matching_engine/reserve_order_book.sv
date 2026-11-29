@@ -9,6 +9,7 @@ module reserve_order_book #(
     parameter integer ORDER_SLOTS = 12,
     parameter integer QTY_W = 16,
     parameter integer OWNER_W = 8,
+    parameter bit ENABLE_OCO = 1'b0,
     localparam integer PRICE_W = $clog2(PRICE_LEVELS + 1),
     localparam integer ID_W = $clog2(ORDER_SLOTS + 1),
     localparam integer SUM_W = QTY_W + ID_W,
@@ -27,7 +28,7 @@ module reserve_order_book #(
 );
     wire unused_ready, unused_open;
     reserve_order_book_core #(
-        .PRICE_LEVELS(PRICE_LEVELS),.ORDER_SLOTS(ORDER_SLOTS),.QTY_W(QTY_W),.OWNER_W(OWNER_W)
+        .PRICE_LEVELS(PRICE_LEVELS),.ORDER_SLOTS(ORDER_SLOTS),.QTY_W(QTY_W),.OWNER_W(OWNER_W), .ENABLE_OCO(ENABLE_OCO)
     ) engine (
         .cohort_apply(1'b0),.cohort_discard(1'b0),
         .cohort_ready(unused_ready),.cohort_open(unused_open),.*

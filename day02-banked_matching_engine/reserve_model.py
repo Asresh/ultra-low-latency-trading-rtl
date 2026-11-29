@@ -64,6 +64,7 @@ class Kind(IntEnum):
     REPLACE = 12
     MASS_CANCEL = 13
     MASS_PREVIEW = 14
+    OCO = 15
 
 
 class Reject(IntEnum):
@@ -338,6 +339,9 @@ class ReserveBook:
             level_count=len(level),
         )]
 
+    def _retire(self, order_id):
+        del self.orders[order_id]
+
     def _existing(self, command):
         """Enforce owner authorization and carry existing priority across reduce."""
         order = self.orders.get(command.order_id)
@@ -347,7 +351,7 @@ class ReserveBook:
             return [Result.reject(Reject.OWNER)]
         base = {"side": order.side, "price": order.price, "owner": order.owner}
         if command.operation == Operation.CANCEL:
-            del self.orders[command.order_id]
+            self._retire(command.order_id)
             return [Result(Kind.CANCEL, quantity=order.total, **base)]
         if command.operation == Operation.ORDER:
             return [Result(
@@ -440,7 +444,7 @@ class ReserveBook:
                 total=row.total, visible=row.visible, peak=row.peak, owner=row.owner, level_count=index,
             ))
             if mutate:
-                del self.orders[oid]
+                self._retire(oid)
         results.append(Result(
             kind, owner=command.owner, level_count=len(rows),
             level_total=sum(row.total for _, row in rows),
@@ -514,6 +518,10 @@ class ReserveBook:
         self.staged = None
         return [Result(Kind.IMPORT, level_count=count)]
 
+    def _fok_depth(self, command, makers):
+        return sum(row.total for _, row in makers
+                   if command.stp != Prevention.CANCEL_MAKER or row.owner != command.owner)
+
     def _check_new(self, command):
         """Perform an admission check without any book changes."""
         if command.price >= self.geometry.prices:
@@ -531,13 +539,8 @@ class ReserveBook:
         makers = self._makers(command)
         if command.tif == TimeInForce.POST and makers:
             return Reject.POST
-        if command.tif == TimeInForce.FOK:
-            eligible = [
-                row.total for _, row in makers
-                if command.stp != Prevention.CANCEL_MAKER or row.owner != command.owner
-            ]
-            if sum(eligible) < command.quantity:
-                return Reject.FOK
+        if command.tif == TimeInForce.FOK and self._fok_depth(command, makers) < command.quantity:
+            return Reject.FOK
         return Reject.NONE
 
     def _match_one(self, command, maker, order, taker_left):
@@ -555,13 +558,16 @@ class ReserveBook:
                 time_priority=self._time() if refreshed else order.time_priority,
             )
         else:
-            del self.orders[maker]
+            self._retire(maker)
         return Result(
             Kind.FILL, last=(taker_left == 0), side=command.side,
             maker=maker, price=order.price, quantity=fill, remaining=taker_left,
             total=resting_left, visible=visible, peak=(order.peak if resting_left else 0),
             owner=order.owner, refreshed=refreshed,
         )
+
+    def _match_events(self, command, maker, order, remaining):
+        return [self._match_one(command, maker, order, remaining)]
 
     def _new(self, command):
         """Match, prevent self trades, then rest or expire any incoming remainder."""
@@ -584,16 +590,16 @@ class ReserveBook:
                 ))
                 return events
             if order.owner == command.owner and command.stp == Prevention.CANCEL_MAKER:
-                del self.orders[maker]
+                self._retire(maker)
                 events.append(Result(
                     Kind.STP_MAKER, last=False, side=command.side, maker=maker,
                     price=order.price, quantity=order.total, remaining=taker_left,
                     owner=order.owner,
                 ))
                 continue
-            result = self._match_one(command, maker, order, taker_left)
-            taker_left = result.remaining
-            events.append(result)
+            fills = self._match_events(command, maker, order, taker_left)
+            taker_left = fills[0].remaining
+            events.extend(fills)
         if not taker_left:
             return events
         if command.tif == TimeInForce.FOK:
@@ -658,7 +664,7 @@ class ReserveBook:
             assert before == self.orders
         elif command.operation == Operation.NEW:
             assert sum(
-                result.quantity for result in results if result.kind != Kind.STP_MAKER
+                result.quantity for result in results if result.kind not in (Kind.STP_MAKER, Kind.OCO)
             ) == command.quantity
         elif results[0].kind == Kind.MASS_PREVIEW:
             assert before == self.orders
@@ -673,6 +679,8 @@ class ReserveBook:
 class ReserveMatcher:
     """Group independent books and their command/event sequences."""
 
+    book_type = ReserveBook
+
     def __init__(self, geometry):
         """Prepare dimensions and initialize the live state."""
         self.geometry = geometry
@@ -680,7 +688,7 @@ class ReserveMatcher:
 
     def reset(self):
         """Drop each book and reset every local sequence at a logic reset."""
-        self.books = [ReserveBook(self.geometry) for _ in range(self.geometry.banks)]
+        self.books = [self.book_type(self.geometry) for _ in range(self.geometry.banks)]
         self.command_sequences = [0] * (self.geometry.banks + 1)
         self.event_sequences = [0] * (self.geometry.banks + 1)
 

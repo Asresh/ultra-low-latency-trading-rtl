@@ -15,6 +15,7 @@ module reserve_matching_core #(
     parameter integer CMD_DEPTH = 4,
     parameter integer EVENT_DEPTH = 4,
     localparam integer BANK_W = $clog2(BANKS + 1),
+    parameter bit ENABLE_OCO = 1'b0,
     localparam integer PRICE_W = $clog2(PRICE_LEVELS + 1),
     localparam integer ID_W = $clog2(ORDER_SLOTS + 1),
     localparam integer SUM_W = QTY_W + ID_W,
@@ -92,7 +93,7 @@ module reserve_matching_core #(
         assign cohort_ready[index] = quiet && book_ready;
         reserve_order_book_core #(
             .PRICE_LEVELS(PRICE_LEVELS), .ORDER_SLOTS(ORDER_SLOTS),
-            .QTY_W(QTY_W), .OWNER_W(OWNER_W)
+            .QTY_W(QTY_W), .OWNER_W(OWNER_W), .ENABLE_OCO(ENABLE_OCO)
         ) book (
             .clk(clk), .rst(rst), .s_valid(cmd_valid), .s_ready(cmd_ready),
             .s_command(command), .m_valid(result_valid), .m_ready(result_ready),

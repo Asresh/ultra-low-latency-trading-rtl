@@ -6,6 +6,8 @@ The project also includes a [reserve-order and checkpoint engine](docs/reserve_m
 
 The reserve top also supports [owner-scoped order management](docs/order_management.md), including atomic post-only replace, read-only withdrawal preview, and mass cancel.
 
+Opt-in [native one-cancels-other pairs](docs/oco_orders.md) retire the linked companion on the first maker fill, account for exclusive pair liquidity in FOK, and preserve the association through checked native restore.
+
 The [call-auction engine](docs/call_auction.md) handles collared opening and reopening crosses. Its checked handoff transfers eligible auction residuals into a continuous reserve book through a verified checkpoint.
 
 The [banked auction scheduler](docs/scheduled_auction.md) arms one deadline for a cohort of instruments, seals admission at the same clock tick across that cohort, and closes each book behind its accepted orders. The [cycle-checked waveform](docs/cohort_waveform.svg) shows independent clearing results under shared event backpressure.

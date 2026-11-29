@@ -364,3 +364,71 @@ waveform-cohort: $(BUILD)/cohort/normal/native.vvp ../scripts/render_vcd_wavefor
 		--signal '$(COHORT_TB).live_orders=Packed live order counts' \
 		--signal '$(COHORT_TB).revisions=Packed admission revisions' \
 		--signal '$(COHORT_TB).done_valid=Restore verdict valid'
+
+OCO_BUILD := $(BUILD)/oco
+OCO_PROFILES := default odd tiny narrow
+OCO_TARGETS := $(addprefix oco-case-,$(OCO_PROFILES))
+OCO_SEED ?= 87336
+OCO_COUNT ?= 420
+OCO_TOOLS := reserve_oco_verify.py reserve_oco_model.py oco_checkpoint.py
+
+.PHONY: test-oco $(OCO_TARGETS) lint-oco synth-oco formal-oco waveform-oco
+
+test regress: test-oco
+lint: lint-oco
+synth: synth-oco
+waveform: waveform-oco
+
+$(OCO_BUILD)/%/native.vvp: $(RESERVE_RTL) $(RESERVE_TB).sv $(OCO_TOOLS) reserve_codes.svh rtl_reserve.f reserve_model.py
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(RESERVE_TB) $$( $(PYTHON) -B reserve_oco_verify.py params --profile $* ) \
+		-o $@ -f rtl_reserve.f $(RESERVE_TB).sv
+
+$(OCO_TARGETS): oco-case-%: $(OCO_BUILD)/%/native.vvp
+	$(PYTHON) -B reserve_oco_verify.py run --profile $* --seed $(OCO_SEED) --count $(OCO_COUNT) \
+		--sim $< --vvp "$(VVP)" --build $(OCO_BUILD)/$*
+
+test-oco: $(OCO_TARGETS)
+	$(PYTHON) -B -m unittest test_oco_checkpoint
+
+lint-oco:
+	$(VERILATOR) --lint-only -Wall -I. --top-module reserve_matching_engine -GENABLE_OCO=1 -f rtl_reserve.f
+	$(VERILATOR) --lint-only -Wall -I. --top-module reserve_matching_engine -GENABLE_OCO=1 \
+		-GBANKS=1 -GPRICE_LEVELS=1 -GORDER_SLOTS=2 -GQTY_W=1 -GCMD_DEPTH=1 -GEVENT_DEPTH=1 -f rtl_reserve.f
+
+synth-oco:
+	mkdir -p $(OCO_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(OCO_BUILD)/synth.log \
+		-p 'read_slang -I. --top reserve_matching_engine -G ENABLE_OCO=1 $(RESERVE_RTL); synth -top reserve_matching_engine -noabc; check -assert; stat'
+
+formal-oco:
+	mkdir -p $(OCO_BUILD)
+	cd formal && $(SBY) -f --prefix "$(abspath $(OCO_BUILD)/formal)" oco.sby
+
+waveform-oco: $(OCO_BUILD)/default/native.vvp
+	$(PYTHON) -B reserve_oco_verify.py run --sim $< --vvp "$(VVP)" --build $(OCO_BUILD)/wave --wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OCO_BUILD)/wave/native.vcd docs/oco_execution.svg \
+		--start 375 --end 575 --title 'A native fill retires its OCO companion before execution continues' \
+		--signal '$(RESERVE_TB).m_valid=Event Valid' \
+		--signal '$(RESERVE_TB).m_ready=Event Ready' \
+		--signal '$(RESERVE_TB).m_bank=Event Bank' \
+		--signal '$(RESERVE_TB).m_kind=Event Kind' \
+		--signal '$(RESERVE_TB).m_reason=Reason or Pair Action' \
+		--signal '$(RESERVE_TB).m_maker=Maker or Removed ID' \
+		--signal '$(RESERVE_TB).m_quantity=Executed or Cancelled Quantity' \
+		--signal '$(RESERVE_TB).m_last=Terminal' \
+		--signal '$(RESERVE_TB).bank_zero_live=Book Live Mask' \
+		--signal '$(RESERVE_TB).bank_zero_paired=Paired Mask' \
+		--signal '$(RESERVE_TB).bank_zero_oco_pending=Peer Report Pending'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OCO_BUILD)/wave/restore.vcd docs/oco_restore.svg \
+		--start 55 --end 265 --title 'Native import publishes rows and OCO membership together' \
+		--signal '$(RESERVE_TB).m_valid=Event Valid' \
+		--signal '$(RESERVE_TB).m_bank=Target Bank' \
+		--signal '$(RESERVE_TB).m_tag=Command Tag' \
+		--signal '$(RESERVE_TB).m_kind=Event Kind' \
+		--signal '$(RESERVE_TB).m_reason=Pair Action' \
+		--signal '$(RESERVE_TB).m_maker=Maker or Removed ID' \
+		--signal '$(RESERVE_TB).m_event_count=Rank Count or Peer ID' \
+		--signal '$(RESERVE_TB).m_refresh=Refresh or Pair Marker' \
+		--signal '$(RESERVE_TB).last_bank_live=Live Order Mask' \
+		--signal '$(RESERVE_TB).last_bank_paired=Live Pair Mask'

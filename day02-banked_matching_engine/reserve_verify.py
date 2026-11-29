@@ -68,10 +68,10 @@ class CheckFailure(ValueError):
 class Scoreboard:
     """Check complete output offers and pending work in bank-local order."""
 
-    def __init__(self, geometry):
+    def __init__(self, geometry, matcher=ReserveMatcher):
         """Create one expected queue per bank plus the reject lane."""
         self.geometry = geometry
-        self.reference = ReserveMatcher(geometry)
+        self.reference = matcher(geometry)
         self.expected = [deque() for _ in range(geometry.banks + 1)]
         self.kinds = Counter()
         self.reasons = Counter()
@@ -151,7 +151,7 @@ class Scoreboard:
         self.round_robin_start = (grant + 1) % len(self.expected)
         queue.popleft()
         self.kinds[Kind(event.result.kind).name] += 1
-        if event.result.reason:
+        if event.result.kind == Kind.REJECT and event.result.reason:
             self.reasons[Reject(event.result.reason).name] += 1
         self.coverage["accepted_results"] += 1
         if event.result.kind == Kind.FILL and event.result.refreshed:

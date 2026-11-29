@@ -9,6 +9,7 @@ module reserve_order_book_core #(
     parameter integer ORDER_SLOTS = 12,
     parameter integer QTY_W = 16,
     parameter integer OWNER_W = 8,
+    parameter bit ENABLE_OCO = 1'b0,
     localparam integer PRICE_W = $clog2(PRICE_LEVELS + 1),
     localparam integer ID_W = $clog2(ORDER_SLOTS + 1),
     localparam integer SUM_W = QTY_W + ID_W,
@@ -38,7 +39,18 @@ module reserve_order_book_core #(
     logic [QTY_W-1:0] visible [0:ORDER_SLOTS-1];
     logic [QTY_W-1:0] peak [0:ORDER_SLOTS-1];
     logic [OWNER_W-1:0] owner [0:ORDER_SLOTS-1];
-    logic import_open;
+    logic [ORDER_SLOTS-1:0] paired, staged_paired;
+    logic [ADDR_W-1:0] companion [0:ORDER_SLOTS-1];
+    logic [ADDR_W-1:0] staged_companion [0:ORDER_SLOTS-1];
+    logic oco_pending;
+    logic [ID_W-1:0] oco_retired_id, oco_filled_id;
+    logic oco_retired_side;
+    logic [PRICE_W-1:0] oco_retired_price;
+    logic [QTY_W-1:0] oco_retired_total, oco_retired_visible, oco_retired_peak;
+    logic [OWNER_W-1:0] oco_retired_owner;
+    logic import_open, strict_pairs;
+    logic [ID_W-1:0] staged_links, expected_links;
+    wire pair_image_complete = !strict_pairs || staged_links == expected_links;
     logic [ID_W-1:0] staged_count, staged_expected, snapshot_rank;
     logic [ID_W-1:0] bulk_count, bulk_cursor;
     logic [SUM_W-1:0] bulk_total, bulk_visible;
@@ -108,6 +120,46 @@ module reserve_order_book_core #(
             ? balance : maximum_display;
     endfunction
 
+    localparam integer PAIR_ARG_W = PRICE_W+3*QTY_W;
+    wire [PAIR_ARG_W-1:0] pair_argument = {limit_price,remaining,display_peak,import_visible};
+    wire [ID_W-1:0] requested_peer = ID_W'(pair_argument);
+    wire peer_in_range = requested_peer < ID_W'(ORDER_SLOTS);
+    wire [ADDR_W-1:0] peer_slot = peer_in_range ? ADDR_W'(requested_peer) : '0;
+    wire count_pairs_on_begin = ENABLE_OCO && stp == `RM_IMPORT_PAIR_COUNT;
+    wire oco_command = operation == `RM_MANAGE && tif == `RM_OCO;
+    wire editing_stage = stp == `RM_OCO_STAGE;
+    wire creating_pair = stp == `RM_OCO_LINK || editing_stage;
+    wire remove_pair = stp == `RM_OCO_REMOVE;
+    wire oco_id_present = editing_stage ? staged_live[slot] : live[slot];
+    wire oco_id_paired = editing_stage ? staged_paired[slot] : paired[slot];
+    wire oco_peer_present = editing_stage ? staged_live[peer_slot] : live[peer_slot];
+    wire oco_peer_paired = editing_stage ? staged_paired[peer_slot] : paired[peer_slot];
+    wire [OWNER_W-1:0] oco_id_owner = editing_stage ? staged_owner[slot] : owner[slot];
+    wire [OWNER_W-1:0] oco_peer_owner = editing_stage ? staged_owner[peer_slot] : owner[peer_slot];
+    wire [ADDR_W-1:0] managed_peer = creating_pair ? peer_slot : companion[slot];
+    wire [ADDR_W-1:0] maker_peer = companion[maker];
+    wire will_trigger = ENABLE_OCO && paired[maker];
+
+    initial begin
+        if (ENABLE_OCO && PAIR_ARG_W < ID_W)
+            $fatal(1,"OCO command fields cannot encode companion IDs");
+    end
+
+    function automatic logic precedes(
+        input logic [ADDR_W-1:0] left, right
+    );
+        precedes = price[left] == price[right] ? age[left] < age[right] :
+                   command_side ? price[left] > price[right] : price[left] < price[right];
+    endfunction
+
+    function automatic logic discarded_from_fok(
+        input logic [ADDR_W-1:0] candidate, peer,
+        input logic linked
+    );
+        discarded_from_fok = ENABLE_OCO && linked &&
+            crosses_limit(command_side,limit_price,side[peer],price[peer]) && precedes(peer,candidate);
+    endfunction
+
     // Price prevails before age. FOK accumulates total, so hidden reserve
     // participates in preflight and is exposed in slices during execution.
     always @* begin : scan_live_orders
@@ -139,7 +191,7 @@ module reserve_order_book_core #(
                     level_orders = level_orders + 1'b1;
                 end
                 if (crosses_limit(command_side, limit_price, side[i], price[i])) begin
-                    if (stp != `RM_STP_MAKER || owner[i] != account)
+                    if ((stp != `RM_STP_MAKER || owner[i] != account) && !discarded_from_fok(ADDR_W'(i),companion[i],paired[i]))
                         crossing_depth = crossing_depth + SUM_W'(total[i]);
                     if (!have_maker || better_price ||
                         (price[i] == price[maker] && age[i] < age[maker])) begin
@@ -169,7 +221,7 @@ module reserve_order_book_core #(
     logic [SUM_W-1:0] event_level_total, event_level_visible;
 
     assign cohort_open = !rst && !active && import_open;
-    assign cohort_ready = cohort_open && staged_count == staged_expected;
+    assign cohort_ready = cohort_open && staged_count == staged_expected && pair_image_complete;
     wire shared_apply = cohort_apply && cohort_ready;
     wire shared_discard = cohort_discard && cohort_open;
     assign s_ready = !rst && !active && !shared_apply && !shared_discard;
@@ -198,8 +250,60 @@ module reserve_order_book_core #(
         event_level_total = '0;
         event_level_visible = '0;
 
-        if (operation == `RM_MANAGE && tif == 2'd3) begin
-            reason = `RM_ERR_OPCODE;
+        if (ENABLE_OCO && oco_pending) begin
+            event_kind = `RM_EV_OCO;
+            reason = `RM_OCO_TRIGGERED;
+            event_last = remaining == 0;
+            event_side = oco_retired_side;
+            event_maker = oco_retired_id;
+            event_count = oco_filled_id;
+            event_price = oco_retired_price;
+            event_qty = oco_retired_total;
+            event_remaining = remaining;
+            event_total = oco_retired_total;
+            event_visible = oco_retired_visible;
+            event_peak = oco_retired_peak;
+            event_owner = oco_retired_owner;
+        end else if (oco_command) begin
+            if (!ENABLE_OCO)
+                reason = `RM_ERR_OPCODE;
+            else if (editing_stage != import_open || (editing_stage && strict_pairs && pair_image_complete))
+                reason = `RM_ERR_IMPORT;
+            else if (id >= ID_W'(ORDER_SLOTS) || (creating_pair && (!peer_in_range || requested_peer == id)))
+                reason = `RM_ERR_ID;
+            else if ((creating_pair ? pair_argument != PAIR_ARG_W'(requested_peer) : pair_argument != 0) ||
+                     (!remove_pair && command_side))
+                reason = `RM_ERR_POLICY;
+            else if (!oco_id_present || (creating_pair && !oco_peer_present))
+                reason = `RM_ERR_ABSENT;
+            else if (oco_id_owner != account || (creating_pair && oco_peer_owner != account))
+                reason = `RM_ERR_OWNER;
+            else if ((creating_pair && (oco_id_paired || oco_peer_paired)) || (remove_pair && !oco_id_paired))
+                reason = `RM_ERR_POLICY;
+            else begin
+                event_kind = `RM_EV_OCO;
+                case (stp)
+                    `RM_OCO_LINK: reason = `RM_OCO_LINKED;
+                    `RM_OCO_REMOVE: reason = command_side ? `RM_OCO_CANCELLED : `RM_OCO_UNLINKED;
+                    `RM_OCO_QUERY: reason = `RM_OCO_INSPECTED;
+                    default: reason = `RM_OCO_STAGED;
+                endcase
+                event_refresh = creating_pair || (!remove_pair && oco_id_paired);
+                event_maker = id;
+                if (creating_pair || oco_id_paired)
+                    event_count = ID_W'(managed_peer);
+                event_side = editing_stage ? staged_side[slot] : side[slot];
+                event_price = editing_stage ? staged_price[slot] : price[slot];
+                event_total = editing_stage ? staged_total[slot] : total[slot];
+                event_visible = editing_stage ? staged_visible[slot] : visible[slot];
+                event_peak = editing_stage ? staged_peak[slot] : peak[slot];
+                event_owner = account;
+                if (reason == `RM_OCO_CANCELLED) begin
+                    event_qty = total[slot];
+                    event_level_total = SUM_W'(total[managed_peer]);
+                    event_level_visible = SUM_W'(visible[managed_peer]);
+                end
+            end
         end else if (operation == `RM_SNAPSHOT) begin
             event_kind = `RM_EV_SNAPSHOT;
             event_count = snapshot_rank;
@@ -212,12 +316,18 @@ module reserve_order_book_core #(
                 event_visible = visible[snapshot_slot];
                 event_peak = peak[snapshot_slot];
                 event_owner = owner[snapshot_slot];
+                if (ENABLE_OCO && paired[snapshot_slot]) begin
+                    event_refresh = 1'b1;
+                    event_level_total = SUM_W'(companion[snapshot_slot]);
+                end
             end
         end else if (operation == `RM_IMPORT) begin
             case (tif)
                 `RM_IMPORT_BEGIN: begin
                     if (import_open) reason = `RM_ERR_IMPORT;
                     else if (id > ID_W'(ORDER_SLOTS)) reason = `RM_ERR_ID;
+                    else if (count_pairs_on_begin && pair_argument > PAIR_ARG_W'(id >> 1))
+                        reason = `RM_ERR_IMPORT;
                     else event_kind = `RM_EV_IMPORT;
                 end
                 `RM_IMPORT_ROW: begin
@@ -250,7 +360,8 @@ module reserve_order_book_core #(
                     end
                 end
                 default: begin
-                    if (!import_open || (tif == `RM_IMPORT_COMMIT && staged_count != staged_expected))
+                    if (!import_open || (tif == `RM_IMPORT_COMMIT &&
+                                         (staged_count != staged_expected || !pair_image_complete)))
                         reason = `RM_ERR_IMPORT;
                     else begin
                         event_kind = `RM_EV_IMPORT;
@@ -391,7 +502,7 @@ module reserve_order_book_core #(
                 event_kind = `RM_EV_FILL;
                 event_qty = fill_size;
                 event_remaining = remaining - fill_size;
-                event_last = remaining == fill_size;
+                event_last = remaining == fill_size && !will_trigger;
                 event_total = maker_total_after;
                 event_visible = refresh ? open_slice(maker_total_after, peak[maker]) : slice_after;
                 event_peak = maker_total_after != '0 ? peak[maker] : QTY_W'(0);
@@ -414,17 +525,25 @@ module reserve_order_book_core #(
 
     wire bulk_row = !event_last &&
         (event_kind == `RM_EV_MASS_CANCEL || event_kind == `RM_EV_MASS_PREVIEW);
-    wire [ADDR_W-1:0] current = event_kind == `RM_EV_CANCEL || event_kind == `RM_EV_REPLACE
+    wire oco_managed = ENABLE_OCO && event_kind == `RM_EV_OCO && !oco_pending;
+    wire paired_cancel = oco_managed && reason == `RM_OCO_CANCELLED;
+    wire triggered = event_kind == `RM_EV_FILL && will_trigger;
+    wire retire_peer = triggered || paired_cancel;
+    wire [ADDR_W-1:0] dropped_peer = paired_cancel ? managed_peer : maker_peer;
+    wire [ADDR_W-1:0] current = event_kind == `RM_EV_CANCEL || event_kind == `RM_EV_REPLACE || paired_cancel
         ? slot : (bulk_row ? bulk_slot : maker);
     wire retire_order = event_kind == `RM_EV_CANCEL || event_kind == `RM_EV_STP_MAKER ||
-                        (event_kind == `RM_EV_MASS_CANCEL && bulk_row) ||
+                        (event_kind == `RM_EV_MASS_CANCEL && bulk_row) || paired_cancel ||
                         (event_kind == `RM_EV_FILL && event_total == '0);
+    wire renew_order = event_refresh && (event_kind == `RM_EV_FILL || event_kind == `RM_EV_REPLACE);
+    wire [ID_W-1:0] live_after_drop = live_count-ID_W'(retire_order)-ID_W'(retire_peer);
 
 
     task automatic publish_stage;
         begin
             live <= staged_live;
             live_count <= staged_count;
+            paired <= staged_paired;
             for (integer index=0; index<ORDER_SLOTS; index++) begin
                 if (staged_live[index]) begin
                     age[index] <= staged_age[index];
@@ -434,6 +553,7 @@ module reserve_order_book_core #(
                     visible[index] <= staged_visible[index];
                     peak[index] <= staged_peak[index];
                     owner[index] <= staged_owner[index];
+                    companion[index] <= staged_companion[index];
                 end
             end
         end
@@ -445,7 +565,11 @@ module reserve_order_book_core #(
             first_event <= 1'b0;
             live <= '0;
             live_count <= '0;
+            {paired,staged_paired,oco_pending} <= '0;
+            {oco_retired_id,oco_filled_id,oco_retired_side,oco_retired_price,
+             oco_retired_total,oco_retired_visible,oco_retired_peak,oco_retired_owner} <= '0;
             import_open <= 1'b0;
+            {strict_pairs,staged_links,expected_links} <= '0;
             staged_live <= '0;
             staged_count <= '0;
             staged_expected <= '0;
@@ -458,7 +582,9 @@ module reserve_order_book_core #(
              remaining, display_peak, import_visible, account} <= '0;
         end else if (shared_apply || shared_discard) begin
             import_open <= 0;
+            {strict_pairs,staged_links,expected_links} <= '0;
             staged_live <= '0;
+            staged_paired <= '0;
             staged_count <= '0;
             if (shared_apply)
                 publish_stage();
@@ -489,8 +615,12 @@ module reserve_order_book_core #(
                     `RM_IMPORT_BEGIN: begin
                         import_open <= 1'b1;
                         staged_live <= '0;
+                        staged_paired <= '0;
                         staged_count <= '0;
                         staged_expected <= id;
+                        strict_pairs <= count_pairs_on_begin;
+                        expected_links <= count_pairs_on_begin ? ID_W'(pair_argument) : '0;
+                        staged_links <= '0;
                     end
                     `RM_IMPORT_ROW: begin
                         staged_live[slot] <= 1'b1;
@@ -505,7 +635,9 @@ module reserve_order_book_core #(
                     end
                     default: begin
                         import_open <= 1'b0;
+                        {strict_pairs,staged_links,expected_links} <= '0;
                         staged_live <= '0;
+                        staged_paired <= '0;
                         staged_count <= '0;
                         if (tif == `RM_IMPORT_COMMIT) begin
                             publish_stage();
@@ -513,19 +645,50 @@ module reserve_order_book_core #(
                     end
                 endcase
             end
-            if (retire_order || event_refresh) begin
-                for (integer i = 0; i < ORDER_SLOTS; i = i + 1)
-                    if (live[i] && age[i] > age[current])
-                        age[i] <= age[i] - 1'b1;
+            if (ENABLE_OCO) begin
+                oco_pending <= triggered;
+                if (triggered)
+                    {oco_retired_id,oco_filled_id,oco_retired_side,oco_retired_price,
+                     oco_retired_total,oco_retired_visible,oco_retired_peak,oco_retired_owner} <=
+                        {ID_W'(maker_peer),ID_W'(maker),side[maker_peer],price[maker_peer],
+                         total[maker_peer],visible[maker_peer],peak[maker_peer],owner[maker_peer]};
+                if (oco_managed && reason == `RM_OCO_LINKED) begin
+                    paired[slot] <= 1'b1;
+                    paired[managed_peer] <= 1'b1;
+                    companion[slot] <= managed_peer;
+                    companion[managed_peer] <= slot;
+                end else if (oco_managed && reason == `RM_OCO_STAGED) begin
+                    staged_links <= staged_links + 1'b1;
+                    staged_paired[slot] <= 1'b1;
+                    staged_paired[managed_peer] <= 1'b1;
+                    staged_companion[slot] <= managed_peer;
+                    staged_companion[managed_peer] <= slot;
+                end else if (retire_peer || (retire_order && paired[current])) begin
+                    paired[current] <= 1'b0;
+                    paired[retire_peer ? dropped_peer : companion[current]] <= 1'b0;
+                end else if (oco_managed && reason == `RM_OCO_UNLINKED) begin
+                    paired[slot] <= 1'b0;
+                    paired[managed_peer] <= 1'b0;
+                end
             end
+            if (retire_order || renew_order || retire_peer) begin
+                for (integer i = 0; i < ORDER_SLOTS; i = i + 1)
+                    if (live[i])
+                        age[i] <= age[i]
+                            - ID_W'((retire_order || renew_order) && age[i] > age[current])
+                            - ID_W'(retire_peer && age[i] > age[dropped_peer]);
+            end
+            if (retire_peer)
+                live[dropped_peer] <= 1'b0;
+            if (retire_order || retire_peer)
+                live_count <= live_after_drop;
             if (retire_order) begin
                 live[current] <= 1'b0;
-                live_count <= live_count - 1'b1;
             end else if (event_kind == `RM_EV_FILL) begin
                 total[maker] <= event_total;
                 visible[maker] <= event_visible;
                 if (event_refresh)
-                    age[maker] <= live_count - 1'b1;
+                    age[maker] <= live_after_drop - 1'b1;
             end else if (event_kind == `RM_EV_REDUCE) begin
                 total[slot] <= event_total;
                 visible[slot] <= event_visible;
@@ -552,7 +715,9 @@ module reserve_order_book_core #(
 
 `ifdef FORMAL
 `ifndef FORMAL_COHORT
+`ifndef FORMAL_OCO
 `include "reserve_properties.svh"
+`endif
 `endif
 `endif
 
@@ -573,6 +738,65 @@ module reserve_order_book_core #(
                 assert(!import_open);
                 assert($stable({live,live_count}));
             end
+        end
+    end
+`endif
+`ifdef FORMAL_OCO
+    logic oco_formal_past=0;
+    always @(posedge clk) begin
+        oco_formal_past <= 1;
+        if (!oco_formal_past)
+            assume(rst);
+        if (oco_formal_past && !rst && !$past(rst)) begin
+            assert(int'(live_count)==$countones(live));
+            assert(2*int'(staged_links)==$countones(staged_paired));
+            if (import_open && strict_pairs)
+                assert(staged_links<=expected_links && expected_links<=(staged_expected >> 1));
+            for (integer row=0;row<ORDER_SLOTS;row++) begin
+                if (live[row]) begin
+                    assert(age[row]<live_count);
+                    for (integer peer=0;peer<ORDER_SLOTS;peer++)
+                        if (peer!=row && live[peer])
+                            assert(age[row]!=age[peer]);
+                end
+                if (paired[row]) begin
+                    assert(live[row] && int'(companion[row])<ORDER_SLOTS && int'(companion[row])!=row);
+                    assert(paired[companion[row]] && companion[companion[row]]==ADDR_W'(row));
+                    assert(owner[row]==owner[companion[row]]);
+                end
+                if (staged_paired[row]) begin
+                    assert(import_open && staged_live[row] && int'(staged_companion[row])<ORDER_SLOTS);
+                    assert(int'(staged_companion[row])!=row &&
+                           staged_paired[staged_companion[row]] &&
+                           staged_companion[staged_companion[row]]==ADDR_W'(row));
+                    assert(staged_owner[row]==staged_owner[staged_companion[row]]);
+                end
+            end
+            if ($past(m_valid && !m_ready))
+                assert(m_valid && $stable(m_result));
+            if ($past(m_valid && m_ready && triggered)) begin
+                assert(!live[$past(dropped_peer)] && !paired[$past(current)]);
+                assert(live_count==$past(live_count)-1'b1-ID_W'($past(retire_order)));
+                assert(active && oco_pending && event_kind==`RM_EV_OCO && reason==`RM_OCO_TRIGGERED);
+                assert(event_remaining==$past(event_remaining));
+            end
+            if ($past(m_valid && m_ready && paired_cancel)) begin
+                assert(!live[$past(current)] && !live[$past(dropped_peer)]);
+                assert(live_count==$past(live_count)-ID_W'(2));
+            end
+            if ($past(shared_apply || (m_valid && m_ready && event_kind==`RM_EV_IMPORT && tif==`RM_IMPORT_COMMIT))) begin
+                assert(paired==$past(staged_paired));
+                assert($past(pair_image_complete));
+            end
+            if (m_valid && operation==`RM_NEW && tif==`RM_FOK && !first_event)
+                assert(event_kind!=`RM_EV_EXPIRE);
+            cover(m_valid && m_ready && triggered && !retire_order);
+            cover(m_valid && m_ready && triggered && retire_order);
+            cover(m_valid && m_ready && paired_cancel);
+            cover(m_valid && m_ready && oco_managed && reason==`RM_OCO_STAGED);
+            cover(m_valid && m_ready && operation==`RM_IMPORT && tif==`RM_IMPORT_COMMIT &&
+                  import_open && staged_count==staged_expected && strict_pairs && !pair_image_complete);
+            cover(m_valid && m_ready && event_kind==`RM_EV_REJECT && reason==`RM_ERR_FOK && (|paired));
         end
     end
 `endif

@@ -15,6 +15,7 @@ module reserve_matching_engine #(
     parameter integer CMD_DEPTH = 4,
     parameter integer EVENT_DEPTH = 4,
     localparam integer BANK_W = $clog2(BANKS + 1),
+    parameter bit ENABLE_OCO = 1'b0,
     localparam integer PRICE_W = $clog2(PRICE_LEVELS + 1),
     localparam integer ID_W = $clog2(ORDER_SLOTS + 1),
     localparam integer SUM_W = QTY_W + ID_W,
@@ -42,7 +43,7 @@ module reserve_matching_engine #(
     wire unused_publish, unused_discard;
     reserve_matching_core #(
         .BANKS(BANKS),.PRICE_LEVELS(PRICE_LEVELS),.ORDER_SLOTS(ORDER_SLOTS),.QTY_W(QTY_W),
-        .OWNER_W(OWNER_W),.TAG_W(TAG_W),.SEQ_W(SEQ_W),.CMD_DEPTH(CMD_DEPTH),.EVENT_DEPTH(EVENT_DEPTH)
+        .OWNER_W(OWNER_W), .ENABLE_OCO(ENABLE_OCO),.TAG_W(TAG_W),.SEQ_W(SEQ_W),.CMD_DEPTH(CMD_DEPTH),.EVENT_DEPTH(EVENT_DEPTH)
     ) engine (
         .publish_mask({BANKS{1'b0}}),.discard_mask({BANKS{1'b0}}),
         .cohort_ready(unused_ready),.cohort_open(unused_open),

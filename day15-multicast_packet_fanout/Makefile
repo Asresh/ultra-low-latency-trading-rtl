@@ -332,3 +332,61 @@ waveform-receiver: build/receiver-native.vvp
 		--signal '$(RECEIVER_NATIVE).active_session=Receiver session' \
 		--signal '$(RECEIVER_NATIVE).expected_sequence=Next expected sequence' \
 		--signal '$(RECEIVER_NATIVE).m_valid=Ordered output valid'
+
+XOR_RECOVERY := multicast_xor_recovery
+XOR_TB := tb_multicast_xor_recovery
+XOR_CASES := xor-main xor-narrow xor-wide
+XOR_SEED ?= 15339
+XOR_GROUPS ?= 75
+
+.PHONY: test-xor lint-xor synth-xor formal-xor xor-waveform $(XOR_CASES)
+test: test-xor
+lint: lint-xor
+synth: synth-xor
+formal: formal-xor
+waveform: xor-waveform
+
+test-xor: $(XOR_CASES) build/fec-native.vvp
+	$(VVP) build/fec-native.vvp
+
+define xor_case
+build/fec-$(1).vvp: $(XOR_RECOVERY).sv $(XOR_TB).sv | build
+	$(IVERILOG) -g2012 -s $(XOR_TB) -P$(XOR_TB).MEMBERS=$(2) -P$(XOR_TB).BUS_BYTES=$(3) \
+		-P$(XOR_TB).MAX_BYTES=$(4) -o $$@ $$^
+
+xor-$(1): build/fec-$(1).vvp
+	$(PYTHON) -B multicast_xor_vectors.py build/fec-$(1).hex --members $(2) --width $(3) \
+		--maximum $(4) --seed $(XOR_SEED) --groups $(XOR_GROUPS)
+	$(VVP) $$< +vectors=build/fec-$(1).hex
+endef
+
+$(eval $(call xor_case,main,4,4,17))
+$(eval $(call xor_case,narrow,2,1,7))
+$(eval $(call xor_case,wide,5,8,31))
+
+build/fec-native.vvp: $(XOR_RECOVERY).sv multicast_receive_assembler.sv multicast_repair_receiver.sv tb_native_multicast_xor.sv | build
+	$(IVERILOG) -g2012 -s tb_native_multicast_xor -o $@ $^
+
+lint-xor:
+	$(VERILATOR) --lint-only -Wall --top-module $(XOR_RECOVERY) $(XOR_RECOVERY).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(XOR_RECOVERY) -GMEMBERS=2 -GBUS_BYTES=1 -GMAX_BYTES=1 $(XOR_RECOVERY).sv
+
+synth-xor: | build
+	$(YOSYS) -Q -q -T -m slang -l build/fec-synth.log -p 'read_slang --top $(XOR_RECOVERY) $(XOR_RECOVERY).sv; synth -top $(XOR_RECOVERY) -noabc; check -assert; stat'
+
+formal-xor: | build
+	cd formal && $(SBY) -f --prefix ../build/fec-formal xor_recovery.sby
+
+xor-waveform: build/fec-native.vvp
+	$(VVP) $< +wave=build/fec-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/fec-native.vcd docs/xor-repair.svg \
+		--start 175 --end 367 --title 'Verified local parity fills a native multicast gap before the next frame' \
+		--signal 'tb_native_multicast_xor.clk=Clock' \
+		--signal 'tb_native_multicast_xor.gap_present=Native gap present' \
+		--signal 'tb_native_multicast_xor.expected_sequence=Native expected sequence' \
+		--signal 'tb_native_multicast_xor.recover_valid=Local parity request' \
+		--signal 'tb_native_multicast_xor.fix_valid=Verified repaired beat' \
+		--signal 'tb_native_multicast_xor.fix_last=Repair last beat' \
+		--signal 'tb_native_multicast_xor.deliver=Native output valid' \
+		--signal 'tb_native_multicast_xor.deliver_ready=Native sink ready' \
+		--signal 'tb_native_multicast_xor.deliver_sequence=Native output sequence'

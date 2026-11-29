@@ -165,6 +165,13 @@ payloads before regenerating the SVG.
 make waveform
 ```
 
+## CRC-qualified local parity repair
+
+The optional [XOR recovery engine](xor-recovery.md) repairs a single missing
+packet from a validated cohort. Its native integration delivers the recovered
+frame into the ordered multicast receive window and preserves later packets
+behind that gap until the candidate has passed both CRC and padding checks.
+
 ## Build and verify
 
 Run from this folder with Python 3.9 or later, Icarus Verilog, Verilator, and

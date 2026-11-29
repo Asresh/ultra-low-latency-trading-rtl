@@ -274,3 +274,59 @@ waveform-ingress: $(INGRESS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
 		--signal '$(INGRESS_TB).byte_credits=Byte credits' \
 		--signal '$(INGRESS_TB).meter_tick=Refill tick' \
 		--signal '$(INGRESS_TB).rx_payload_valid=Class payload valid'
+
+IPV6_BUILD := $(BUILD)/ipv6
+IPV6_TOP := eth_ipv6_udp_rx
+IPV6_TB := tb_$(IPV6_TOP)
+IPV6_RTL := $(shell cat rtl_ipv6.f)
+IPV6_HEADERS := frontend_codes.svh frontend_words.svh ipv6_rx_codes.svh
+.PHONY: test-ipv6 lint-ipv6 synth-ipv6 formal-ipv6 waveform-ipv6
+test: test-ipv6
+lint: lint-ipv6
+synth: synth-ipv6
+
+$(IPV6_BUILD)/tb.vvp: $(IPV6_TB).sv $(IPV6_RTL) $(IPV6_HEADERS) rtl_ipv6.f
+	mkdir -p $(IPV6_BUILD)
+	$(IVERILOG) $(FLAGS) -s $(IPV6_TB) -o $@ -f rtl_ipv6.f $<
+
+$(IPV6_BUILD)/vectors.txt: ipv6_rx_vectors.py
+	mkdir -p $(IPV6_BUILD)
+	$(PYTHON) -B $< $@
+
+test-ipv6: $(IPV6_BUILD)/tb.vvp $(IPV6_BUILD)/vectors.txt
+	$(VVP) $(IPV6_BUILD)/tb.vvp +vectors=$(IPV6_BUILD)/vectors.txt
+
+lint-ipv6:
+	$(VERILATOR) --lint-only --Wall -I. --top-module $(IPV6_TOP) -f rtl_ipv6.f
+	$(VERILATOR) --lint-only --Wall -I. --top-module $(IPV6_TOP) -GMAX_FRAME=64 -GMAX_EXT_BYTES=0 -f rtl_ipv6.f
+
+synth-ipv6:
+	mkdir -p $(IPV6_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(IPV6_BUILD)/synth.log -p 'read_slang -I. --top $(IPV6_TOP) $(IPV6_RTL); synth -top $(IPV6_TOP) -noabc; check -assert; stat'
+
+formal-ipv6:
+	mkdir -p $(IPV6_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(IPV6_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_IPV6_RX -I. --top $(IPV6_TOP) -G MAX_FRAME=64 -G MAX_EXT_BYTES=16 $(IPV6_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 24 -set-assumes -prove-asserts -verify'
+	$(YOSYS) -Q -q -T -m slang -l $(IPV6_BUILD)/formal-parser.log -p 'read_slang --formal -D FORMAL_IPV6_RX -I. --top eth_ipv6_rx_bank -G MAX_FRAME=80 -G MAX_EXT_BYTES=16 frontend_pair_ram.sv eth_ipv6_rx_bank.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 30 -set-assumes -prove-asserts -verify'
+
+waveform-ipv6: $(IPV6_BUILD)/tb.vvp $(IPV6_BUILD)/vectors.txt ../scripts/render_vcd_waveform.py
+	$(VVP) $(IPV6_BUILD)/tb.vvp +vectors=$(IPV6_BUILD)/vectors.txt +waves=$(IPV6_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(IPV6_BUILD)/native.vcd ipv6-ownership-waveform.svg \
+		--start 100 --end 1080 --title 'Day 04 · Two owned IPv6 frames wait for ordered retirement' \
+		--signal '$(IPV6_TB).mac_last=MAC last beat' \
+		--signal '$(IPV6_TB).mac_ready=MAC ready' \
+		--signal '$(IPV6_TB).info_valid=Report valid' \
+		--signal '$(IPV6_TB).info_ready=Report ready' \
+		--signal '$(IPV6_TB).vlan_depth=VLAN depth' \
+		--signal '$(IPV6_TB).extensions=Option header bytes' \
+		--signal '$(IPV6_TB).payload_valid=Application valid' \
+		--signal '$(IPV6_TB).payload_ready=Application ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(IPV6_BUILD)/native.vcd ipv6-validation-waveform.svg \
+		--start 1065 --end 1810 --title 'Day 04 · A bad UDP checksum never releases application bytes' \
+		--signal '$(IPV6_TB).mac_last=MAC last beat' \
+		--signal '$(IPV6_TB).extensions=Option header bytes' \
+		--signal '$(IPV6_TB).reason=Report disposition' \
+		--signal '$(IPV6_TB).info_valid=Report valid' \
+		--signal '$(IPV6_TB).reported=Accepted reports' \
+		--signal '$(IPV6_TB).payload_valid=Application valid' \
+		--signal '$(IPV6_TB).payload_last=Application last'

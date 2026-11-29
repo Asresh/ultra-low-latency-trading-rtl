@@ -264,3 +264,55 @@ waveform-notifications: $(BANKED_BUILD)/top-3.vvp ../scripts/render_vcd_waveform
 		--signal 'tb_dma_banked.bready=AXI B ready' \
 		--signal 'tb_dma_banked.cq_zero=Bank 0 CQ tail' \
 		--signal 'tb_dma_banked.cq_bulk=Bank 2 CQ tail'
+
+AXIL_BUILD := $(BUILD)/axil
+AXIL_BENCH := $(AXIL_BUILD)/tb.vvp
+AXIL_TOP := banked_host_dma_axil
+.PHONY: test-axil lint-axil synth-axil formal-axil waveform-axil
+test: test-axil
+lint: lint-axil
+synth: synth-axil
+
+$(AXIL_BENCH): tb_dma_axil.sv $(MEMORY_MODEL) $(RTL) $(HEADERS) rtl.f
+	mkdir -p $(AXIL_BUILD)
+	$(IVERILOG) -g2012 -I . -s tb_dma_axil -o $@ -f rtl.f $< $(MEMORY_MODEL)
+
+$(AXIL_BUILD)/vectors.txt: dma_axil_vectors.py
+	mkdir -p $(AXIL_BUILD)
+	$(PYTHON) -B $< $@
+
+test-axil: $(AXIL_BENCH) $(AXIL_BUILD)/vectors.txt
+	$(VVP) $(AXIL_BENCH)
+	$(VVP) $(AXIL_BENCH) +vectors=$(AXIL_BUILD)/vectors.txt
+
+lint-axil:
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module $(AXIL_TOP) -f rtl.f
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module $(AXIL_TOP) -GBANKS=1 -GRING_LOG=1 -GAGE_W=32 -GEPOCH_W=32 -f rtl.f
+
+synth-axil:
+	mkdir -p $(AXIL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(AXIL_BUILD)/synth.log -p 'read_slang -I. --top $(AXIL_TOP) $(RTL); synth -top $(AXIL_TOP) -noabc; check -assert; stat'
+
+formal-axil:
+	mkdir -p $(AXIL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(AXIL_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_AXIL_DMA --top dma_axil_control -G BANKS=2 -G RING_LOG=1 -G AGE_W=4 -G EPOCH_W=3 dma_axil_control.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 13 -set-assumes -prove-asserts -verify'
+
+waveform-axil: $(AXIL_BENCH) ../scripts/render_vcd_waveform.py
+	$(VVP) $(AXIL_BENCH) +waves=$(AXIL_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(AXIL_BUILD)/native.vcd axil-doorbell-waveform.svg \
+		--start 1755 --end 2160 --title 'Day 08 · Split AXI-Lite writes and revision-checked doorbells' \
+		--signal 'tb_dma_axil.axil_wvalid=MMIO W valid' \
+		--signal 'tb_dma_axil.axil_awvalid=MMIO AW valid' \
+		--signal 'tb_dma_axil.axil_bvalid=MMIO B valid' \
+		--signal 'tb_dma_axil.axil_bresp=MMIO B response' \
+		--signal 'tb_dma_axil.dut.host_valid=Native doorbell valid' \
+		--signal 'tb_dma_axil.native_sq0=Bank 0 SQ tail'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(AXIL_BUILD)/native.vcd axil-snapshot-waveform.svg \
+		--start 2600 --end 2885 --title 'Day 08 · A held MMIO read preserves its snapshot across CQ commit' \
+		--signal 'tb_dma_axil.block_write_response=Memory holds B' \
+		--signal 'tb_dma_axil.bvalid=Memory B valid' \
+		--signal 'tb_dma_axil.native_cq0=Bank 0 committed CQ tail' \
+		--signal 'tb_dma_axil.note_valid=Notification valid' \
+		--signal 'tb_dma_axil.axil_rvalid=MMIO R valid' \
+		--signal 'tb_dma_axil.axil_rready=MMIO R ready' \
+		--signal 'tb_dma_axil.axil_rdata=MMIO R data'

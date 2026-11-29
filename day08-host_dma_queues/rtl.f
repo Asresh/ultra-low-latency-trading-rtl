@@ -9,3 +9,5 @@ dma_bank_control.sv
 banked_host_dma.sv
 dma_cq_notifications.sv
 dma_banked_cq_notify.sv
+dma_axil_control.sv
+banked_host_dma_axil.sv

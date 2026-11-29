@@ -14,6 +14,8 @@ The [banked duplex DMA top](banked_dma.md) gives each logical queue its own tran
 
 The optional [completion notification broker](completion_notifications.md) coalesces committed CQ records into held MSI-style reports. Its [batch trace](completion-batch-waveform.svg) shows host credit adapting the batch threshold while a report remains held across reconfiguration.
 
+The [AXI-Lite control plane](axil_control.md) gives host software per-bank staging, generation-checked doorbells and coherent snapshots. The [doorbell trace](axil-doorbell-waveform.svg) shows a stale write being rejected before it reaches the native queue, and the [snapshot trace](axil-snapshot-waveform.svg) shows an earlier read held through CQ commit.
+
 ```mermaid
 flowchart LR
     Host["Host rings and doorbells"] --> Queues["Queue table<br/>credits, bounds and IRQ"]

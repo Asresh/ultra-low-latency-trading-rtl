@@ -15,3 +15,4 @@ ouch_session_drain.sv
 ouch_retry_manifest.sv
 ouch_certified_session.sv
 ouch_transport_fence.sv
+ouch_command_mailbox.sv

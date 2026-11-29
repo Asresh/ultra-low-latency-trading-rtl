@@ -350,3 +350,78 @@ waveform-transport: build/transport-link.vvp build/transport-native/native.hex
 		--signal '$(FENCE_LINK_TB).close_valid=Adapter close request' \
 		--signal '$(FENCE_LINK_TB).close_reason=Close reason' \
 		--signal '$(FENCE_LINK_TB).transport_state=Transport state'
+
+MAILBOX_RTL := ouch_wire_pkg.sv ouch_command_mailbox.sv
+MAILBOX_TB := tb_ouch_command_mailbox
+MAILBOX_NATIVE_TB := tb_native_ouch_mailbox
+MAILBOX_MODELS := command_mailbox_model.py command_mailbox_vectors.py ouch_model.py
+MAILBOX_NATIVE_MODELS := gen_native_mailbox.py gen_ouch_vectors.py ouch_model.py ouch_protocol.py
+MAILBOX_PROFILES := mailbox-main mailbox-narrow mailbox-wide
+.PHONY: test-command-mailbox lint-command-mailbox synth-command-mailbox formal-command-mailbox mailbox-waveform $(MAILBOX_PROFILES)
+
+test: test-command-mailbox
+lint: lint-command-mailbox
+synth: synth-command-mailbox
+waveform: mailbox-waveform
+
+define mailbox_case
+build/mailbox-$(1).vvp: $(MAILBOX_RTL) $(MAILBOX_TB).sv | build
+	$(IVERILOG) $(VFLAGS) -s $(MAILBOX_TB) -P$(MAILBOX_TB).PRODUCERS=$(2) -P$(MAILBOX_TB).DEPTH=$(3) \
+		-P$(MAILBOX_TB).ORDER_SLOTS=$(4) -o $$@ $$^
+
+build/mailbox-$(1).hex: $(MAILBOX_MODELS) | build
+	$(PYTHON) -B command_mailbox_vectors.py $$@ --producers $(2) --depth $(3) --slots $(4) --seed $(5)
+
+mailbox-$(1): build/mailbox-$(1).vvp build/mailbox-$(1).hex
+	$(VVP) $$< +tape=build/mailbox-$(1).hex
+endef
+
+$(eval $(call mailbox_case,main,3,3,4,70343))
+$(eval $(call mailbox_case,narrow,2,1,2,142789))
+$(eval $(call mailbox_case,wide,5,4,6,67321))
+
+build/mailbox-native.vvp: $(RTL) $(MAILBOX_NATIVE_TB).sv rtl.f | build
+	$(IVERILOG) $(VFLAGS) -s $(MAILBOX_NATIVE_TB) -o $@ -f rtl.f $(MAILBOX_NATIVE_TB).sv
+
+build/mailbox-native/mailbox.hex: $(MAILBOX_NATIVE_MODELS) | build
+	$(PYTHON) -B gen_native_mailbox.py build/mailbox-native
+
+test-command-mailbox: $(MAILBOX_PROFILES) build/mailbox-native.vvp build/mailbox-native/mailbox.hex
+	$(VVP) build/mailbox-native.vvp +inputs=build/mailbox-native
+
+lint-command-mailbox:
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM --top-module ouch_command_mailbox $(MAILBOX_RTL)
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM --top-module ouch_command_mailbox \
+		-GPRODUCERS=1 -GDEPTH=1 -GORDER_SLOTS=1 -GGENERATION_W=1 $(MAILBOX_RTL)
+
+synth-command-mailbox: | build
+	$(YOSYS) -Q -q -T -m slang -l build/mailbox-synth.log -p 'read_slang --top ouch_command_mailbox $(MAILBOX_RTL); synth -top ouch_command_mailbox -noabc; check -assert; stat'
+
+formal-command-mailbox: | build
+	$(SBY) -f --prefix build/mailbox-proof command_mailbox.sby
+
+mailbox-waveform: build/mailbox-native.vvp build/mailbox-native/mailbox.hex ../scripts/render_vcd_waveform.py
+	$(VVP) $< +inputs=build/mailbox-native +wave=build/mailbox-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/mailbox-native.vcd command-mailbox-waveform.svg \
+		--start 1160 --end 1405 --title 'OUCH mailbox · Independent receipts under native serializer backpressure' \
+		--signal '$(MAILBOX_NATIVE_TB).s_valid=Producer offers' \
+		--signal '$(MAILBOX_NATIVE_TB).queue_depths=Per-producer queue depths' \
+		--signal '$(MAILBOX_NATIVE_TB).native_cmd_valid=Native offer' \
+		--signal '$(MAILBOX_NATIVE_TB).native_cmd_ready=Native ready' \
+		--signal '$(MAILBOX_NATIVE_TB).native_ref=Offered order reference' \
+		--signal '$(MAILBOX_NATIVE_TB).highest_order_ref=Committed reference high-water' \
+		--signal '$(MAILBOX_NATIVE_TB).m_tx_ready=TCP sink ready' \
+		--signal '$(MAILBOX_NATIVE_TB).result_valid=Producer receipts valid' \
+		--signal '$(MAILBOX_NATIVE_TB).result_ready=Producer receipts ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/mailbox-native.vcd command-mailbox-lease-waveform.svg \
+		--start 2370 --end 2730 --title 'OUCH mailbox · A completed fill releases the slot for a new owner generation' \
+		--signal '$(MAILBOX_NATIVE_TB).next_sequence=Native committed next sequence' \
+		--signal '$(MAILBOX_NATIVE_TB).live_count=Native live orders' \
+		--signal '$(MAILBOX_NATIVE_TB).c_valid=Ownership change offered' \
+		--signal '$(MAILBOX_NATIVE_TB).ctl_valid=Ownership receipt valid' \
+		--signal '$(MAILBOX_NATIVE_TB).ctl_status=Ownership receipt status' \
+		--signal '$(MAILBOX_NATIVE_TB).slot_generations=Packed slot generations' \
+		--signal '$(MAILBOX_NATIVE_TB).s_valid=Producer offers' \
+		--signal '$(MAILBOX_NATIVE_TB).result_valid=Producer receipts valid' \
+		--signal '$(MAILBOX_NATIVE_TB).native_cmd_valid=Native offer' \
+		--signal '$(MAILBOX_NATIVE_TB).native_ref=Offered order reference'

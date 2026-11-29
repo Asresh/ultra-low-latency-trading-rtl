@@ -117,6 +117,11 @@ The optional [transport generation fence](transport-fence.md) isolates
 delayed adapter bytes across socket changes and preserves the held TX
 record until the old adapter consumes it.
 
+The optional [multi-producer command mailbox](command-mailbox.md) lets
+several strategy engines safely share one OUCH account. It handles
+per-producer queueing, quiescent slot handoff, native order-reference
+allocation, and independent receipts while forwarding the full notice stream.
+
 ## Wire subset
 
 Lengths below are the Soup length field. OUCH integers are network-endian. Fixed-width text is transmitted in its specified byte order. Prices use four implied decimal places. The supported positive limit range ends at 1,999,999,900 integer units.

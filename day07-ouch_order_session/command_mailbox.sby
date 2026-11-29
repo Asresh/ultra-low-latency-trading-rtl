@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 13
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top ouch_command_mailbox -D FORMAL_MAILBOX -G PRODUCERS=2 -G DEPTH=2 -G ORDER_SLOTS=2 -G GENERATION_W=2 ouch_wire_pkg.sv ouch_command_mailbox.sv
+prep -top ouch_command_mailbox
+memory_map
+opt
+check -assert
+
+[files]
+ouch_wire_pkg.sv
+ouch_command_mailbox.sv

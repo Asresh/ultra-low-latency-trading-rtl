@@ -1,0 +1,24 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 12
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top market_queue_position -D FORMAL_QUEUE -G BANKS=1 -G SLOTS=3 -G LEVELS=3 -G QTY_W=3 -G SEQ_W=3 -G EPOCH_W=2 -G GEN_W=2 -G RUN_W=2 -G TAG_W=2 market_queue_position.sv
+prep -top market_queue_position
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../market_queue_position.sv
+../market_codes.svh

@@ -18,6 +18,20 @@ A synthesizable SystemVerilog market-by-order subscriber for a normalized synthe
 The optional [quote-to-order bridge](order-bridge.md) turns a quote intent
 into acknowledged adds and cancels. It rejects stale adds and waits for a
 confirmed cancel before placing a replacement that would cross an old order.
+The optional [price-time queue tracker](queue-position.md) reports visible
+quantity ahead of a generation-qualified order and attributes queue
+movement to trades, cancellations, and replacements. It preserves
+bounds for unordered snapshots and includes a checked native MBO example.
+
+The optional [visible liquidity observer](liquidity-episodes.md) measures
+executions and displayed refill at each price using exact atomic level
+changes from the native book. It separates fresh additions, price moves
+and same-price requeue, with bounded episode timing and checked waveforms.
+
+The optional [live book handover](handover.md) captures one instrument's
+physical order rows, records the exact native delta interval, and verifies
+a sealed cut for a restarting consumer while market and quote traffic continues.
+
 The optional [shared self-match guard](self-match.md) compares order candidates
 against provisional and confirmed own orders across independent strategy
 adapters. It includes a measured waveform and a quote-bridge handoff example.

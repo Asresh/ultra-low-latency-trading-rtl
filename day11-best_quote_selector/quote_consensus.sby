@@ -1,0 +1,22 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 13
+examples: mode cover
+examples: depth 13
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_QUOTE_CONSENSUS --top quote_midpoint_consensus -G INSTRUMENTS=1 -G VENUES=3 -G PRICE_W=3 -G QTY_W=2 -G TIME_W=3 -G SEQ_W=2 -G TAG_W=2 -G WEIGHT_W=2 quote_weighted_quantiles.sv quote_midpoint_consensus.sv
+prep -top quote_midpoint_consensus
+check -assert
+
+[files]
+quote_weighted_quantiles.sv
+quote_midpoint_consensus.sv

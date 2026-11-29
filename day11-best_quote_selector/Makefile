@@ -282,3 +282,62 @@ venue-epoch-waveform: build/epoch-default.vvp
 		--signal '$(VENUE_EPOCH_TB).result_valid=Result valid' \
 		--signal '$(VENUE_EPOCH_TB).result_venue_healthy=Sampled live mask' \
 		--signal '$(VENUE_EPOCH_TB).result_ask_price=Best ask'
+
+CONSENSUS := quote_consensus_selector
+CONSENSUS_TB := tb_quote_consensus_selector
+CONSENSUS_RTL := quote_store_engine.sv quote_store.sv quote_weighted_quantiles.sv quote_midpoint_consensus.sv $(CONSENSUS).sv
+CONSENSUS_CASES := consensus-main consensus-solo consensus-odd
+CONSENSUS_SEED ?= 73217
+CONSENSUS_CYCLES ?= 1600
+
+.PHONY: test-consensus lint-consensus synth-consensus formal-consensus consensus-waveform $(CONSENSUS_CASES)
+test: test-consensus
+lint: lint-consensus
+synth: synth-consensus
+formal: formal-consensus
+waveform: consensus-waveform
+
+test-consensus: $(CONSENSUS_CASES)
+
+define consensus_case
+build/consensus-$(1).vvp: $(CONSENSUS_RTL) $(CONSENSUS_TB).sv quote_codes.svh | build
+	$(IVERILOG) -g2012 -I. -s $(CONSENSUS_TB) -P$(CONSENSUS_TB).INSTRUMENTS=$(2) \
+		-P$(CONSENSUS_TB).VENUES=$(3) -o $$@ $(CONSENSUS_RTL) $(CONSENSUS_TB).sv
+
+consensus-$(1): build/consensus-$(1).vvp
+	$(PYTHON) -B quote_consensus_vectors.py build/consensus-$(1).hex --instruments $(2) --venues $(3) \
+		--seed $(CONSENSUS_SEED) --cycles $(CONSENSUS_CYCLES)
+	$(VVP) $$< +fixture=build/consensus-$(1).hex
+endef
+
+$(eval $(call consensus_case,main,4,4))
+$(eval $(call consensus_case,solo,1,1))
+$(eval $(call consensus_case,odd,3,5))
+
+lint-consensus:
+	$(VERILATOR) --lint-only -Wall --top-module $(CONSENSUS) $(CONSENSUS_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module $(CONSENSUS) -GINSTRUMENTS=1 -GVENUES=1 $(CONSENSUS_RTL)
+
+synth-consensus: | build
+	$(YOSYS) -Q -q -T -m slang -l build/consensus-synth.log -p 'read_slang --top $(CONSENSUS) $(CONSENSUS_RTL); synth -top $(CONSENSUS) -noabc; check -assert; stat'
+
+formal-consensus: | build
+	$(SBY) -f --prefix build/consensus-formal quote_consensus.sby
+
+consensus-waveform: build/consensus-main.vvp
+	$(PYTHON) -B quote_consensus_vectors.py build/consensus-wave.hex --instruments 4 --venues 4 --cycles 0
+	$(VVP) $< +fixture=build/consensus-wave.hex +wave=build/consensus.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/consensus.vcd docs/consensus.svg \
+		--start 110 --end 265 --title 'A held weighted reference keeps the sampled quote and trust policy' \
+		--signal '$(CONSENSUS_TB).clk=Clock' \
+		--signal '$(CONSENSUS_TB).query_valid=Query valid' \
+		--signal '$(CONSENSUS_TB).query_ready=Query ready' \
+		--signal '$(CONSENSUS_TB).query_policy=Input trust policy' \
+		--signal '$(CONSENSUS_TB).cmd_valid=Quote replacement' \
+		--signal '$(CONSENSUS_TB).result_valid=Reference valid' \
+		--signal '$(CONSENSUS_TB).result_ready=Reference ready' \
+		--signal '$(CONSENSUS_TB).result_policy=Sampled trust policy' \
+		--signal '$(CONSENSUS_TB).result_inliers=Inlier venues' \
+		--signal '$(CONSENSUS_TB).result_status=Qualification' \
+		--signal '$(CONSENSUS_TB).result_median=Raw median in half ticks' \
+		--signal '$(CONSENSUS_TB).result_reference=Qualified half ticks'

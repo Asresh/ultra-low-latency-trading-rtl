@@ -149,6 +149,12 @@ Run `make test-sweep` for cycle-by-cycle comparisons on the four quote-store geo
 
 See the [reservation and grant contract, checked failure races, and waveform](reservation.md). Run `make test-reservation` for exact comparisons across the four quote geometries.
 
+The [child dispatch coordinator](child-dispatch.md) connects directly to a
+qualified reservation grant. It sends each child over its own venue lane,
+fences uncertain sends, and reports confirmed fills and unsent expiry at
+the parent level. The guide includes the native handoff test and its
+simulation waveform.
+
 ## Reproduce
 
 Use Python 3.9+, Icarus Verilog, Verilator, and Yosys.

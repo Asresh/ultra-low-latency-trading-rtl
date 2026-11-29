@@ -9,3 +9,4 @@ quote_sweep_selector.sv
 quote_inventory.sv
 quote_reservation_ledger.sv
 quote_reserved_sweep.sv
+quote_child_coordinator.sv

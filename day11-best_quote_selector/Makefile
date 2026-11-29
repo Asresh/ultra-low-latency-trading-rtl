@@ -3,8 +3,10 @@ IVERILOG ?= iverilog
 VVP ?= vvp
 VERILATOR ?= verilator
 YOSYS ?= yosys
+SBY ?= sby
 TOP = best_quote_selector
 SOURCES = $(shell cat rtl.f)
+BBO_SOURCES = quote_store_engine.sv quote_store.sv quote_reduce_side.sv quote_bbo.sv best_quote_selector.sv
 PROFILES = default solo odd wide
 IMAGES = $(addprefix build/,$(addsuffix .vvp,$(PROFILES)))
 
@@ -35,7 +37,7 @@ lint:
 	$(VERILATOR) --lint-only -Wall --top-module $(TOP) -GINSTRUMENTS=1 -GVENUES=1 -f rtl.f
 
 synth: | build
-	$(YOSYS) -Q -l build/synth.log -p 'read_verilog -sv $(SOURCES); hierarchy -check -top $(TOP); synth -top $(TOP) -noabc; check -assert; stat'
+	$(YOSYS) -Q -l build/synth.log -p 'read_verilog -sv $(BBO_SOURCES); hierarchy -check -top $(TOP); synth -top $(TOP) -noabc; check -assert; stat'
 
 clean:
 	rm -rf build obj_dir
@@ -44,7 +46,7 @@ clean:
 
 formal: | build
 	$(YOSYS) -Q -q -l build/formal-rank.log -p 'read_verilog -formal -sv quote_reduce_side.sv tb_quote_rank_formal.sv; hierarchy -check -top formal_quote_rank; proc; flatten; chformal -lower; opt; sat -prove-asserts -verify'
-	$(YOSYS) -Q -q -l build/formal-flow.log -p 'read_verilog -formal -sv $(SOURCES) tb_quote_flow_formal.sv; hierarchy -check -top formal_quote_flow; proc; flatten; memory_map; async2sync; chformal -lower; opt; sat -seq 7 -set-at 1 rst 1 -prove-asserts -verify'
+	$(YOSYS) -Q -q -l build/formal-flow.log -p 'read_verilog -formal -sv $(BBO_SOURCES) tb_quote_flow_formal.sv; hierarchy -check -top formal_quote_flow; proc; flatten; memory_map; async2sync; chformal -lower; opt; sat -seq 7 -set-at 1 rst 1 -prove-asserts -verify'
 
 .PHONY: demo
 
@@ -170,3 +172,56 @@ reservation-waveform: build/reservation-default.vvp ../scripts/render_vcd_wavefo
 		--signal 'tb_quote_reserved_sweep.grant_applicable=Grant applicable' \
 		--signal 'tb_quote_reserved_sweep.dispatched_total=Dispatched bundles' \
 		--signal 'tb_quote_reserved_sweep.revoked_grants=Revoked grants'
+
+CHILD_TOP := quote_child_coordinator
+CHILD_TB := tb_quote_child_coordinator
+CHILD_PROFILES := child-1 child-3 child-4
+.PHONY: test-child lint-child synth-child formal-child child-waveform $(CHILD_PROFILES)
+
+test: test-child
+lint: lint-child
+synth: synth-child
+formal: formal-child
+waveform: child-waveform
+
+define child_case
+build/child-$(1).vvp: $(CHILD_TOP).sv $(CHILD_TB).sv | build
+	$(IVERILOG) -g2012 -s $(CHILD_TB) -P$(CHILD_TB).VENUES=$(1) -P$(CHILD_TB).BUNDLES=$(2) -o $$@ $$^
+
+child-$(1): build/child-$(1).vvp
+	$(PYTHON) -B quote_child_vectors.py build/child-$(1).txt --venues $(1) --bundles $(2) --seed $(3)
+	$(VVP) $$< +vectors=build/child-$(1).txt
+endef
+
+$(eval $(call child_case,1,2,11711))
+$(eval $(call child_case,3,3,11431))
+$(eval $(call child_case,4,4,11361))
+
+build/child-link.vvp: tb_quote_child_link.sv $(SOURCES) rtl.f | build
+	$(IVERILOG) -g2012 -I. -s tb_quote_child_link -o $@ -f rtl.f tb_quote_child_link.sv
+
+test-child: $(CHILD_PROFILES) build/child-link.vvp
+	$(VVP) build/child-link.vvp
+
+lint-child:
+	$(VERILATOR) --lint-only -Wall --top-module $(CHILD_TOP) $(CHILD_TOP).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(CHILD_TOP) -GVENUES=1 -GBUNDLES=1 -GRES_SLOTS=1 $(CHILD_TOP).sv
+
+synth-child: | build
+	$(YOSYS) -Q -q -m slang -l build/child-synth.log -p 'read_slang --top $(CHILD_TOP) $(CHILD_TOP).sv; synth -top $(CHILD_TOP) -noabc; check -assert; stat'
+
+formal-child: | build
+	$(SBY) -f --prefix build/child-formal child.sby
+
+child-waveform: build/child-3.vvp
+	$(PYTHON) -B quote_child_vectors.py build/child-wave.txt --cycles 0
+	$(VVP) $< +vectors=build/child-wave.txt +waves=build/child-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/child-wave.vcd docs/child-waveform.svg \
+		--start 7 --end 53 --title 'A late venue proof resolves one child while a held sibling expires' \
+		--signal '$(CHILD_TB).clk=Reference clock' \
+		--signal '$(CHILD_TB).grant_valid=Grant valid' --signal '$(CHILD_TB).tx_valid=Venue offers' \
+		--signal '$(CHILD_TB).tx_applicable=Applicable offers' --signal '$(CHILD_TB).tx_fire=Venue handoffs' \
+		--signal '$(CHILD_TB).e_valid=Venue proof' --signal '$(CHILD_TB).e_operation=Proof operation' \
+		--signal '$(CHILD_TB).venue_uncertain=Uncertain venues' --signal '$(CHILD_TB).parent_valid=Parent result' \
+		--signal '$(CHILD_TB).parent_ready=Parent ready' \
+		--signal '$(CHILD_TB).parent_filled=Parent filled' --signal '$(CHILD_TB).parent_expired=Parent expired'

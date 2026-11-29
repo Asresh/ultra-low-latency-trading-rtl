@@ -212,3 +212,61 @@ handoff-waveform: build/handoff-narrow.vvp
 		--signal '$(HANDOFF_TB).m_valid=Audit valid' \
 		--signal '$(HANDOFF_TB).m_source=Audit source' \
 		--signal '$(HANDOFF_TB).ctl_m_gross=Last firm snapshot'
+
+CHECKPOINT := risk_checkpoint_reconcile
+CHECKPOINT_TB := tb_risk_checkpoint_reconcile
+CHECKPOINT_RTL := risk_checkpoint_gate.sv risk_checkpoint_reconcile.sv
+CHECKPOINT_TESTS := $(addprefix test-checkpoint-,$(PORTFOLIO_PROFILES))
+CHECKPOINT_IMAGES := $(addprefix build/checkpoint-,$(addsuffix .vvp,$(PORTFOLIO_PROFILES)))
+CHECKPOINT_TRIALS ?= 100
+CHECKPOINT_SEED ?= 7003
+CHECKPOINT_OPTS_wide := -P$(CHECKPOINT_TB).PRICE_W=24 -P$(CHECKPOINT_TB).QTY_W=16
+CHECKPOINT_OPTS_singleton := -P$(CHECKPOINT_TB).ACCOUNTS=1 -P$(CHECKPOINT_TB).INSTRUMENTS=1 \
+	-P$(CHECKPOINT_TB).SLOTS=1 -P$(CHECKPOINT_TB).GEN_W=3 -P$(CHECKPOINT_TB).EVENT_W=4
+
+.PHONY: test-checkpoint $(CHECKPOINT_TESTS) lint-checkpoint synth-checkpoint formal-checkpoint checkpoint-waveform
+
+test: test-checkpoint
+lint: lint-checkpoint
+synth: synth-checkpoint
+waveform: checkpoint-waveform
+
+test-checkpoint: $(CHECKPOINT_TESTS)
+	$(PYTHON) -B -m unittest test_risk_checkpoint
+
+$(CHECKPOINT_TESTS): test-checkpoint-%: build/checkpoint-%.vvp
+	$(PYTHON) -B checkpoint_vectors.py build/checkpoint-$* --profile $* \
+		--seed $(CHECKPOINT_SEED) --trials $(CHECKPOINT_TRIALS)
+	$(VVP) $< +vectors=build/checkpoint-$*/vectors.txt
+
+$(CHECKPOINT_IMAGES): build/checkpoint-%.vvp: $(CHECKPOINT_RTL) $(PORTFOLIO_RTL) $(CHECKPOINT_TB).sv | build
+	$(IVERILOG) -g2012 -s $(CHECKPOINT_TB) $(CHECKPOINT_OPTS_$*) -o $@ $^
+
+lint-checkpoint:
+	$(VERILATOR) --lint-only -Wall --top-module $(CHECKPOINT) $(CHECKPOINT_RTL)
+
+synth-checkpoint: | build
+	$(YOSYS) -Q -q -T -m slang -l build/checkpoint-synth.log -p 'read_slang --top $(CHECKPOINT) $(CHECKPOINT_RTL); synth -top $(CHECKPOINT) -noabc; check -assert; stat'
+
+formal-checkpoint: | build
+	$(YOSYS) -Q -q -T -m slang -l build/checkpoint-formal.log -p 'read_slang --formal -D FORMAL --top $(CHECKPOINT) -G ACCOUNTS=1 -G SLOTS=1 -G TOTAL_W=4 -G ID_W=3 $(CHECKPOINT_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 18 -set-at 1 rst 1 -prove-asserts -verify'
+	@rg 'SUCCESS' build/checkpoint-formal.log
+
+checkpoint-waveform: build/checkpoint-narrow.vvp
+	$(PYTHON) -B checkpoint_vectors.py build/checkpoint-wave --trials 0
+	$(VVP) $< +vectors=build/checkpoint-wave/vectors.txt +wave=build/checkpoint-wave/checkpoint.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/checkpoint-wave/checkpoint.vcd checkpoint-waveform.svg \
+		--start 250 --end 1070 --title 'Checkpoint fences new orders, drains audit, and compares each scope' \
+		--signal '$(CHECKPOINT_TB).phase=Transaction phase' \
+		--signal '$(CHECKPOINT_TB).admit_live=Live admission enabled' \
+		--signal '$(CHECKPOINT_TB).order_in_valid=New order offer' \
+		--signal '$(CHECKPOINT_TB).order_in_ready=Order ingress ready' \
+		--signal '$(CHECKPOINT_TB).order_valid=Existing audit valid' \
+		--signal '$(CHECKPOINT_TB).order_ready=Existing audit ready' \
+		--signal '$(CHECKPOINT_TB).native_valid=Internal read valid' \
+		--signal '$(CHECKPOINT_TB).native_ready=Internal read ready' \
+		--signal '$(CHECKPOINT_TB).report_valid=Scope report valid' \
+		--signal '$(CHECKPOINT_TB).report_scope=Scope index' \
+		--signal '$(CHECKPOINT_TB).gross=Read open notional' \
+		--signal '$(CHECKPOINT_TB).done_valid=Completion valid' \
+		--signal '$(CHECKPOINT_TB).done_ready=Completion ready'

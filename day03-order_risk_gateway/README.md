@@ -214,6 +214,10 @@ The independent oracle recomputes gross from live slot objects. The exact-match 
 - [Independent handoff model](venue_handoff_model.py) and [exact capture comparison](check_venue_handoff.py)
 - `make test-handoff lint-handoff synth-handoff formal-handoff handoff-waveform`
 
+## Optional portfolio checkpoint reconciliation
+
+The checkpoint controller compares a live portfolio ledger with a verified journal prefix at a drained transaction boundary. It checks account and firm exposure, epoch and caps, reports exact field differences, and holds later admissions until the result transfers. A gateway operator can run the check before releasing a trading route after replay. [Checkpoint protocol, native gateway fixture and VCD waveform](checkpoint-reconciliation.md)
+
 ## Run the original gateway
 
 Use Icarus Verilog and Python 3 for the regression and audit reader. Use Verilator and Yosys for lint and synthesis.

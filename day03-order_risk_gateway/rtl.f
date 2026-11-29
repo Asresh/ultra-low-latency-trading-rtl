@@ -1,7 +1,9 @@
+risk_native_context.sv
 hft_order_risk_gateway.sv
 risk_audit_tap.sv
 risk_audit_serializer.sv
 risk_portfolio_ledger.sv
+risk_portfolio_context.sv
 risk_portfolio_gateway.sv
 risk_venue_lease.sv
 risk_venue_history.sv

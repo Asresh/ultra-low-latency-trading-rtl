@@ -410,9 +410,9 @@ module tb_risk_venue_handoff #(
                 CORRUPT_LEDGER: begin
                     // Change the captured read value without changing committed RAM.
                     if (row[0] != 0)
-                        force dut.reservation.core.ledger_q = '0;
+                        force dut.reservation.gateway.core.ledger_q = '0;
                     else
-                        release dut.reservation.core.ledger_q;
+                        release dut.reservation.gateway.core.ledger_q;
                     @(negedge clk);
                 end
                 default: $fatal(1,"bad handoff opcode %0d",op);

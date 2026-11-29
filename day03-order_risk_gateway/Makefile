@@ -11,7 +11,8 @@ RTL := $(shell cat rtl.f)
 TOP := hft_order_risk_gateway
 PORTFOLIO := risk_portfolio_gateway
 PORTFOLIO_TB := tb_risk_portfolio_gateway
-PORTFOLIO_RTL := hft_order_risk_gateway.sv risk_portfolio_ledger.sv risk_portfolio_gateway.sv
+NATIVE_RTL := risk_native_context.sv hft_order_risk_gateway.sv
+PORTFOLIO_RTL := $(NATIVE_RTL) risk_portfolio_ledger.sv risk_portfolio_context.sv risk_portfolio_gateway.sv
 PORTFOLIO_PROFILES := narrow wide singleton
 
 .PHONY: all test lint synth clean test-host test-narrow test-wide test-boundaries test-tap test-gate
@@ -65,8 +66,8 @@ build/tap-one.vvp: rtl.f $(RTL) tb_risk_audit_tap.sv | build
 	$(IVERILOG) -g2012 -Wall -s tb_risk_audit_tap -Ptb_risk_audit_tap.DEPTH=1 \
 		-o $@ -f rtl.f tb_risk_audit_tap.sv
 
-build/narrow-gates.v: hft_order_risk_gateway.sv | build
-	$(YOSYS) -Q -q -T -l build/narrow-gates.log -p 'read_verilog -sv $<; chparam -set NUM_ACCOUNTS 3 -set NUM_INSTRUMENTS 3 -set ORDER_SLOTS 5 -set PRICE_W 8 -set QTY_W 8 -set GEN_W 3 -set EVENT_W 4 $(TOP); synth -top $(TOP); check -assert; write_verilog -noattr $@'
+build/narrow-gates.v: $(NATIVE_RTL) | build
+	$(YOSYS) -Q -q -T -l build/narrow-gates.log -p 'read_verilog -sv $(NATIVE_RTL); chparam -set NUM_ACCOUNTS 3 -set NUM_INSTRUMENTS 3 -set ORDER_SLOTS 5 -set PRICE_W 8 -set QTY_W 8 -set GEN_W 3 -set EVENT_W 4 $(TOP); synth -top $(TOP); check -assert; write_verilog -noattr $@'
 
 build/gate.vvp: build/narrow-gates.v risk_audit_tap.sv risk_audit_serializer.sv tb_order_risk_gateway.sv
 	$(IVERILOG) -g2012 -DRISK_POST_SYNTH -s tb_order_risk_gateway -o $@ $^
@@ -270,3 +271,56 @@ checkpoint-waveform: build/checkpoint-narrow.vvp
 		--signal '$(CHECKPOINT_TB).gross=Read open notional' \
 		--signal '$(CHECKPOINT_TB).done_valid=Completion valid' \
 		--signal '$(CHECKPOINT_TB).done_ready=Completion ready'
+
+BASKET_TOP := risk_basket_gateway
+BASKET_TB := tb_risk_basket_gateway
+BASKET_RTL := $(shell cat basket.f)
+BASKET_PROFILES := normal wide small
+BASKET_TESTS := $(addprefix test-basket-,$(BASKET_PROFILES))
+BASKET_IMAGES := $(addsuffix /engine.vvp,$(addprefix build/basket/,$(BASKET_PROFILES)))
+BASKET_TRIALS ?= 60
+BASKET_SEED ?= 38641
+
+.PHONY: test-basket $(BASKET_TESTS) lint-basket synth-basket formal-basket basket-waveform
+test: test-basket
+lint: lint-basket
+synth: synth-basket
+waveform: basket-waveform
+
+test-basket: $(BASKET_TESTS)
+
+$(BASKET_IMAGES): build/basket/%/engine.vvp: $(PORTFOLIO_RTL) $(BASKET_RTL) $(BASKET_TB).sv basket_verify.py
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(BASKET_TB) `$(PYTHON) -B basket_verify.py parameters --profile $*` -o $@ $(filter %.sv,$^)
+
+$(BASKET_TESTS): test-basket-%: build/basket/%/engine.vvp
+	$(PYTHON) -B basket_verify.py generate build/basket/$*/vectors.txt --profile $* \
+		--trials $(BASKET_TRIALS) --seed $(BASKET_SEED)
+	$(VVP) $< +vectors=build/basket/$*/vectors.txt
+
+lint-basket:
+	$(VERILATOR) --lint-only -Wall --top-module $(BASKET_TOP) $(PORTFOLIO_RTL) $(BASKET_RTL)
+
+synth-basket: | build
+	$(YOSYS) -Q -q -T -m slang -l build/basket-synth.log -p 'read_slang --top $(BASKET_TOP) $(PORTFOLIO_RTL) $(BASKET_RTL); synth -top $(BASKET_TOP) -noabc; check -assert; stat'
+
+formal-basket: | build
+	cd formal && $(SBY) -f --prefix ../build/formal-basket basket.sby
+
+basket-waveform: build/basket/normal/engine.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B basket_verify.py generate build/basket-wave/vectors.txt --trials 0
+	$(VVP) $< +vectors=build/basket-wave/vectors.txt +wave=build/basket-wave/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/basket-wave/native.vcd basket-waveform.svg \
+		--start 2810 --end 4350 --title 'Prepared two-leg basket commits once and releases both native receipts' \
+		--signal '$(BASKET_TB).frozen=Ordinary admission fenced' \
+		--signal '$(BASKET_TB).phase=Transaction phase' \
+		--signal '$(BASKET_TB).m_valid=Old ordinary receipt valid' \
+		--signal '$(BASKET_TB).m_ready=Old ordinary receipt ready' \
+		--signal '$(BASKET_TB).prepared_valid=Prepared verdict valid' \
+		--signal '$(BASKET_TB).prepared_gross=Proposed firm gross' \
+		--signal '$(BASKET_TB).decision_valid=Operator decision' \
+		--signal '$(BASKET_TB).active_context=Visible native context' \
+		--signal '$(BASKET_TB).visible_firm_gross=Selected native receipt gross' \
+		--signal '$(BASKET_TB).done_valid=Final verdict valid' \
+		--signal '$(BASKET_TB).member_valid=Member receipt valid' \
+		--signal '$(BASKET_TB).member_index=Member index'

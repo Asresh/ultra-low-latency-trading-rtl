@@ -308,9 +308,9 @@ module tb_risk_boundaries;
             // Corrupt the captured ledger only. The committed table must remain intact.
             issue(CANCEL, 31, 0, 1, 1, 0, 0);
             @(negedge clk);
-            force dut.ledger_q = '0;
+            force dut.engine.ledger_q = '0;
             repeat (2) @(negedge clk);
-            release dut.ledger_q;
+            release dut.engine.ledger_q;
             if (!halted) $fatal(1, "corrupt accounting did not latch halt");
             expect_reply(CANCEL, 31, 0, 1, 0, LEDGER_INVARIANT, 1, 16, 9, 144, 0, 0, 0);
 

@@ -162,10 +162,10 @@ module tb_order_risk_gateway #(
                 $fatal(1, "vector reset must use a drained boundary");
         end else begin
 `ifndef RISK_POST_SYNTH
-            if (dut.push) begin
+            if (dut.engine.push) begin
                 if (!in_flight || next_commit != cycle)
                     $fatal(1, "commit at %0d, expected %0d", cycle, next_commit);
-                if (dut.reply_count >= 2 && !m_ready)
+                if (dut.engine.reply_count >= 2 && !m_ready)
                     $fatal(1, "accepted operation did not reserve a reply slot");
                 in_flight = 0;
                 committed = committed + 1;

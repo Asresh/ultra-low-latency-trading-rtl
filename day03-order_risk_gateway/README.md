@@ -218,6 +218,10 @@ The independent oracle recomputes gross from live slot objects. The exact-match 
 
 The checkpoint controller compares a live portfolio ledger with a verified journal prefix at a drained transaction boundary. It checks account and firm exposure, epoch and caps, reports exact field differences, and holds later admissions until the result transfers. A gateway operator can run the check before releasing a trading route after replay. [Checkpoint protocol, native gateway fixture and VCD waveform](checkpoint-reconciliation.md)
 
+## Optional atomic basket reservations
+
+The basket gateway applies a group of NEW requests to a private copy of the real portfolio ledger. It publishes the complete reservation state on a matching commit and then exposes ordinary generation-bearing member receipts. A hedge denial leaves the new reservations private and preserves the live portfolio. [Transaction contract, worked trading use case and checked waveform](atomic-baskets.md)
+
 ## Run the original gateway
 
 Use Icarus Verilog and Python 3 for the regression and audit reader. Use Verilator and Yosys for lint and synthesis.

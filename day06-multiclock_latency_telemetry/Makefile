@@ -104,9 +104,9 @@ waveform: wave-vcd waveform-deadline waveform-discipline
 		--signal 'tb_multiclock_latency_telemetry.ref_clk=Reference Clock' \
 		--signal 'tb_multiclock_latency_telemetry.probe_valid=Probe Valid Mask' \
 		--signal 'tb_multiclock_latency_telemetry.probe_end=Probe End Mask' \
-		--signal 'tb_multiclock_latency_telemetry.dut.core.report_tag=Report Tag' \
-		--signal 'tb_multiclock_latency_telemetry.dut.core.report_status=Report Status' \
-		--signal 'tb_multiclock_latency_telemetry.dut.core.report_latency=Latency (ns)' \
+		--signal 'tb_multiclock_latency_telemetry.waveform_report_tag=Report Tag' \
+		--signal 'tb_multiclock_latency_telemetry.waveform_report_status=Report Status' \
+		--signal 'tb_multiclock_latency_telemetry.waveform_report_latency=Latency (ns)' \
 		--signal 'tb_multiclock_latency_telemetry.event_valid=Report Valid' \
 		--signal 'tb_multiclock_latency_telemetry.report_count=Reports Accepted'
 

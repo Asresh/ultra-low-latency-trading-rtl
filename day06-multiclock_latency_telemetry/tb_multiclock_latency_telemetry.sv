@@ -39,6 +39,11 @@ module tb_multiclock_latency_telemetry;
     wire trace_valid, trace_first, trace_last;
     wire [319:0] event_data, trace_word;
     wire [127:0] hist_word;
+    // Decode the public event word to keep waveform probes independent of
+    // internal instance boundaries.
+    wire [2:0] waveform_report_status = event_data[319:317];
+    wire [15:0] waveform_report_tag = event_data[308:293];
+    wire [63:0] waveform_report_latency = event_data[127:64];
 
     multiclock_latency_telemetry #(
         .PROBES(PROBES), .FIFO_ADDRESS_W(2), .TABLE_INDEX_W(3),

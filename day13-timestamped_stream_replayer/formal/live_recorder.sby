@@ -1,0 +1,25 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 14
+examples: mode cover
+examples: depth 14
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_LIVE_RECORDER --top replay_live_recorder -G DEPTH=2 -G GEN_W=2 -G LOSS_W=2 replay_event_store.sv replay_live_recorder.sv
+prep -top replay_live_recorder
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../replay_event_store.sv
+../replay_live_recorder.sv

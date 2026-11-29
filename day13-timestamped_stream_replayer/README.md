@@ -162,6 +162,14 @@ same reference-clock boundary.
 
 The optional packet stage schedules reproducible delay and jitter, drops, duplicate copies and controlled byte corruption. It integrates with the banked replayer and retains packet identity and timing while a sink stalls. The hardware and host audit are tested with CRC-checked TRP tapes. [Rule format, integration and waveform](replay-impairment.md)
 
+## Record a live packet tape
+
+The optional [passive TRP1 recorder](live-recorder.md) taps actual packet
+transfers into a checked dual-bank image. It keeps complete packet boundaries
+across overflow and export stalls, and its generated image passes through the
+ordinary native replay harness. The guide includes a fault-reproduction use
+case and measured export/capture overlap.
+
 ## Make your own replay tape
 
 Create `build/packets.csv` with a header and exact decimal nanosecond timestamps. The payload field is unseparated hexadecimal.

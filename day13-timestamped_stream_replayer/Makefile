@@ -276,3 +276,66 @@ waveform-rational: $(RATIONAL_BUILD)/depth-4.vvp ../scripts/render_vcd_waveform.
 		--signal '$(RATIONAL_TB).m_valid=Replay offer valid' \
 		--signal '$(RATIONAL_TB).m_ready=Replay sink ready' \
 		--signal '$(RATIONAL_TB).done=Run retired'
+
+LIVE_RECORDER := replay_live_recorder
+RECORDER_TB := tb_replay_live_recorder
+RECORDER_RTL := replay_event_store.sv $(LIVE_RECORDER).sv
+RECORDER_TESTS := live-recorder-tiny live-recorder-main live-recorder-deep
+RECORDER_SEED ?= 131983
+RECORDER_CYCLES ?= 1400
+
+.PHONY: test-live-recorder $(RECORDER_TESTS) live-recorder-loop lint-live-recorder synth-live-recorder formal-live-recorder live-recorder-waveform
+test: test-live-recorder
+lint: lint-live-recorder
+synth: synth-live-recorder
+formal: formal-live-recorder
+waveform: live-recorder-waveform
+
+test-live-recorder: $(RECORDER_TESTS) live-recorder-loop
+
+define recorder_case
+$(BUILD)/live-recorder-$(1).vvp: $(RECORDER_RTL) $(RECORDER_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(RECORDER_TB) -P$(RECORDER_TB).DEPTH=$(2) -o $$@ $$^
+
+live-recorder-$(1): $(BUILD)/live-recorder-$(1).vvp
+	$(PYTHON) -B replay_recorder_vectors.py generate $(BUILD)/live-recorder-$(1).hex --depth $(2) \
+		--seed $(RECORDER_SEED) --cycles $(RECORDER_CYCLES)
+	$(VVP) $$< +vectors=$(BUILD)/live-recorder-$(1).hex +capture=$(BUILD)/live-recorder-$(1).stream
+endef
+
+$(eval $(call recorder_case,tiny,1))
+$(eval $(call recorder_case,main,9))
+$(eval $(call recorder_case,deep,16))
+
+live-recorder-loop: live-recorder-main $(BUILD)/depth-16.vvp
+	$(PYTHON) -B replay_recorder_vectors.py replay $(BUILD)/live-recorder-main.stream \
+		$(BUILD)/live-native.stim $(BUILD)/live-capture.trp
+	$(VVP) $(BUILD)/depth-16.vvp +stim=$(BUILD)/live-native.stim +trace=$(BUILD)/live-native.trace
+	$(PYTHON) -B replay_audit.py --depth 16 $(BUILD)/live-native.stim $(BUILD)/live-native.trace
+
+lint-live-recorder:
+	$(VERILATOR) --lint-only -Wall --top-module $(LIVE_RECORDER) $(RECORDER_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module $(LIVE_RECORDER) -GDEPTH=1 -GGEN_W=1 -GLOSS_W=1 $(RECORDER_RTL)
+
+synth-live-recorder: | $(BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BUILD)/live-recorder-synth.log -p 'read_slang --top $(LIVE_RECORDER) $(RECORDER_RTL); synth -top $(LIVE_RECORDER) -noabc; check -assert; stat'
+
+formal-live-recorder: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/live-recorder-formal live_recorder.sby
+
+live-recorder-waveform: $(BUILD)/live-recorder-main.vvp
+	$(PYTHON) -B replay_recorder_vectors.py generate $(BUILD)/live-recorder-wave.hex --depth 9 --cycles 0
+	$(VVP) $< +vectors=$(BUILD)/live-recorder-wave.hex \
+		+capture=$(BUILD)/live-recorder-wave.stream +wave=$(BUILD)/live-recorder.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/live-recorder.vcd live-recorder-waveform.svg \
+		--start 200 --end 345 --title 'A second capture commits while the first TRP1 header is held' \
+		--signal '$(RECORDER_TB).clk=Clock' \
+		--signal '$(RECORDER_TB).ctrl_op=Control operation' \
+		--signal '$(RECORDER_TB).ctrl_bank=Control bank' \
+		--signal '$(RECORDER_TB).sample_valid=Passive sample' \
+		--signal '$(RECORDER_TB).response_records=Committed words' \
+		--signal '$(RECORDER_TB).image_valid=TRP1 valid' \
+		--signal '$(RECORDER_TB).image_ready=Exporter ready' \
+		--signal '$(RECORDER_TB).image_bank=Export bank' \
+		--signal '$(RECORDER_TB).image_first=Header' \
+		--signal '$(RECORDER_TB).image_last=Last word'

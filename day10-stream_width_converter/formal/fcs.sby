@@ -1,0 +1,24 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 12
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top fcs_packet_gearbox -D FORMAL_FCS -D FORMAL_SPLICE -G IN_BYTES=4 -G OUT_BYTES=3 -G MAX_FRAME=5 -G MAX_PREFIX=2 spliced_packet_gearbox.sv fcs_packet_gearbox.sv
+prep -top fcs_packet_gearbox
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../spliced_packet_gearbox.sv
+../fcs_packet_gearbox.sv

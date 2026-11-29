@@ -2,3 +2,7 @@ packet_gearbox.sv
 stream_width_converter.sv
 streaming_gearbox.sv
 spliced_packet_gearbox.sv
+channel_packet_pool.sv
+fcs_packet_gearbox.sv
+fragment_lane_reassembler.sv
+patch_program_gearbox.sv

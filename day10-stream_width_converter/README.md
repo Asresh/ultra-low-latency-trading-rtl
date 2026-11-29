@@ -8,9 +8,24 @@ Use the optional [integrity-checking gearbox](docs/integrity.md) for captured
 or transported frames with a trusted byte count and CRC descriptor. An
 [asynchronous companion](docs/async.md) moves packets and diagnostics
 between independent clocks and acknowledges an ordered drain barrier
-after older output frames retire. The [packet splice path](docs/splice.md)
+after older output frames retire. The [packet-owned CDC bridge](docs/epoch-packet-cdc.md)
+crosses immutable frame slots and uses an acknowledged generation to
+recover from either side's independent flush. The [packet splice path](docs/splice.md)
 normalizes unaligned first beats and strips, prefixes, patches or
 seals a packet as it changes width.
+The [in-band FCS companion](docs/fcs.md) checks and strips IEEE CRC-32
+or CRC-32C before those edits and waits for a successful verdict to
+transfer before releasing the frame.
+The [checked patch program](docs/patch-program.md) applies disjoint byte
+edits together only after original-byte predicates pass.
+
+The [shared channel pool](docs/channel-pool.md) combines independent
+sources into one frame-atomic stream. It reserves capacity per flow,
+lends spare slots to bursts, and isolates malformed-frame recovery and
+verdict stalls. The guide includes a native cascade and two measured
+waveforms. The [fragment reassembly stage](docs/fragment-reassembly.md)
+merges offset-addressed fragments from independent physical lanes into
+an ordered packet stream with one bounded context window per flow.
 
 ```mermaid
 flowchart LR

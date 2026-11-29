@@ -8,6 +8,7 @@ module banked_host_dma #(
     parameter integer MAX_BURST = 16,
     parameter integer CAPTURE_TIMEOUT = 128,
     parameter integer MAX_SEGMENTS = 8,
+    parameter bit ENABLE_LINKED_SEGMENTS = 1'b0,
     localparam integer BANK_W = BANKS > 1 ? $clog2(BANKS) : 1
 ) (
     input wire clk,
@@ -158,7 +159,8 @@ module banked_host_dma #(
 
         host_dma_queues #(
             .QUEUES(1),.RING_LOG(RING_LOG),.MAX_PACKET_BYTES(MAX_PACKET_BYTES),.MAX_BURST(MAX_BURST),
-            .CAPTURE_TIMEOUT(CAPTURE_TIMEOUT),.MAX_SEGMENTS(MAX_SEGMENTS),.QUEUE_ID_BASE(i)
+            .CAPTURE_TIMEOUT(CAPTURE_TIMEOUT),.MAX_SEGMENTS(MAX_SEGMENTS),.QUEUE_ID_BASE(i),
+            .ENABLE_LINKED_SEGMENTS(ENABLE_LINKED_SEGMENTS)
         ) engine (
             .clk,.reset,
             .cfg_valid(local_cfg_valid[i]),.cfg_ready(local_cfg_ready[i]),.cfg_queue(1'b0),.cfg_enable,

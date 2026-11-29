@@ -1,7 +1,9 @@
 `timescale 1ns/1ps
 `include "dma_protocol.svh"
 
-module tb_dma_axil;
+module tb_dma_axil #(
+    parameter bit LINKED=0
+);
     localparam integer BANKS = 3, RING_LOG = 3, BANK_W = 2, MAX_BURST = 4;
     localparam logic [1:0] OKAY = 0, SLVERR = 2, DECERR = 3;
     bit clk = 0, reset = 1;
@@ -27,10 +29,10 @@ module tb_dma_axil;
     wire [7:0] packet_keep;
     wire [15:0] packet_tag;
     wire [BANK_W-1:0] packet_bank;
-    wire packet_ready = 1'b1;
-    wire [BANKS-1:0] capture_ready = '0, s_packet_valid = '0, s_packet_first = '0, s_packet_last = '0;
-    wire [BANKS-1:0][63:0] s_packet_data = '0;
-    wire [BANKS-1:0][7:0] s_packet_keep = '0;
+    logic packet_ready = 1'b1;
+    logic [BANKS-1:0] capture_ready = '0, s_packet_valid = '0, s_packet_first = '0, s_packet_last = '0;
+    logic [BANKS-1:0][63:0] s_packet_data = '0;
+    logic [BANKS-1:0][7:0] s_packet_keep = '0;
 
     wire arvalid, arready, rvalid, rready, rlast, awvalid, awready, wvalid, wready, wlast, bvalid, bready;
     wire [63:0] araddr, rdata, awaddr, wdata;
@@ -39,7 +41,7 @@ module tb_dma_axil;
     wire [1:0] arburst, awburst, rresp, bresp;
     logic block_write_response = 0;
     wire block_read_address = 1'b0, block_write_address = 1'b0;
-    wire [63:0] inject_read_error = '1, inject_write_error = '1, inject_bad_last = '1;
+    logic [63:0] inject_read_error = '1, inject_write_error = '1, inject_bad_last = '1;
 
     logic note_ready = 0;
     wire note_valid;
@@ -52,7 +54,8 @@ module tb_dma_axil;
     wire [BANKS-1:0] epoch_exhausted,cursor_fault;
 
     banked_host_dma_axil #(.BANKS(BANKS),.RING_LOG(RING_LOG),.MAX_BURST(MAX_BURST),
-        .MAX_PACKET_BYTES(64),.MAX_SEGMENTS(2),.CAPTURE_TIMEOUT(16)) dut (.*);
+        .MAX_PACKET_BYTES(64),.MAX_SEGMENTS(LINKED ? 3 : 2),.CAPTURE_TIMEOUT(16),
+        .ENABLE_LINKED_SEGMENTS(LINKED)) dut (.*);
     tb_dma_memory #(.MAX_BURST(MAX_BURST),.SEED(32'h47c3d8fd)) memory (.*);
 
     wire [31:0] native_cq0 = dut.inspect_cq_tail[0];
@@ -60,7 +63,9 @@ module tb_dma_axil;
     wire [15:0] epoch0 = current_epoch[0];
     integer cfg_transfers, host_transfers, policy_transfers, ack_transfers;
     integer phase = 0;
-    string vcd_path, vector_path;
+    string vcd_path, vector_path, link_path;
+    `include "tb_dma_linked_axil.svh"
+
 
     always @(posedge clk) begin
         if (reset) begin
@@ -348,7 +353,11 @@ module tb_dma_axil;
             $dumpvars(0,tb_dma_axil);
         end
         reset_bus();
-        if ($value$plusargs("vectors=%s",vector_path))
+        if ($value$plusargs("linked=%s",link_path)) begin
+            if (!LINKED)
+                $fatal(1,"linked fixture requires the opt-in hardware");
+            run_linked(link_path);
+        end else if ($value$plusargs("vectors=%s",vector_path))
             run_vectors();
         else begin
             run_native();

@@ -7,6 +7,9 @@
 `define DMA_GATHER 8'h05
 `define DMA_SCATTER 8'h06
 `define DMA_SEGMENT_DIGEST 8'h07
+`define DMA_LINKED_GATHER 8'h08
+`define DMA_LINKED_SCATTER 8'h09
+`define DMA_LINKED_DIGEST 8'h0a
 `define DMA_OK       8'd0
 `define DMA_BAD_OP   8'd1
 `define DMA_BAD_DESC 8'd2
@@ -18,4 +21,6 @@
 `define DMA_TIMEOUT  8'd8
 `define DMA_VERIFY   8'd9
 `define DMA_SEGMENT  8'd10
+`define DMA_CHAIN 8'd11
+`define DMA_CHAIN_STALE 8'd12
 `endif

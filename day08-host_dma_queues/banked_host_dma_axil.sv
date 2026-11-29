@@ -9,6 +9,7 @@ module banked_host_dma_axil #(
     parameter integer MAX_BURST = 16,
     parameter integer CAPTURE_TIMEOUT = 128,
     parameter integer MAX_SEGMENTS = 8,
+    parameter bit ENABLE_LINKED_SEGMENTS = 1'b0,
     parameter integer AGE_W = 16,
     parameter integer EPOCH_W = 16,
     localparam integer BANK_W = BANKS > 1 ? $clog2(BANKS) : 1,
@@ -130,7 +131,8 @@ module banked_host_dma_axil #(
 
     banked_host_dma #(
         .BANKS(BANKS),.RING_LOG(RING_LOG),.MAX_PACKET_BYTES(MAX_PACKET_BYTES),.MAX_BURST(MAX_BURST),
-        .CAPTURE_TIMEOUT(CAPTURE_TIMEOUT),.MAX_SEGMENTS(MAX_SEGMENTS)
+        .CAPTURE_TIMEOUT(CAPTURE_TIMEOUT),.MAX_SEGMENTS(MAX_SEGMENTS),
+        .ENABLE_LINKED_SEGMENTS(ENABLE_LINKED_SEGMENTS)
     ) dma (.*);
     dma_banked_cq_notify #(.BANKS(BANKS),.RING_LOG(RING_LOG),.AGE_W(AGE_W),.EPOCH_W(EPOCH_W)) broker (
         .native_enabled(inspect_enabled),.native_head(inspect_cq_head),.native_tail(inspect_cq_tail),

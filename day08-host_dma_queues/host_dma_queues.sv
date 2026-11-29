@@ -12,6 +12,7 @@ module host_dma_queues #(
     parameter integer MAX_SEGMENTS = 8,
     // Byte-encoded queue index of local queue zero in the completion ABI.
     parameter integer QUEUE_ID_BASE = 0,
+    parameter bit ENABLE_LINKED_SEGMENTS = 1'b0,
     localparam integer Q_W = QUEUES > 1 ? $clog2(QUEUES) : 1,
     localparam integer WORDS = (MAX_PACKET_BYTES + 7) / 8,
     localparam integer WORD_W = (WORDS > 1) ? $clog2(WORDS) : 1,
@@ -114,7 +115,8 @@ module host_dma_queues #(
                            PUSH_OFFER = 7, PUSH_COLLECT = 8, PUSH_DRAIN = 9,
                            PUSH_CMD = 10, PUSH_WRITE = 11, COMPLETE_CMD = 12,
                            COMPLETE_WRITE = 13, FAILED = 14, TABLE_CMD = 15,
-                           TABLE_READ = 16, TABLE_VALIDATE = 17;
+                           TABLE_READ = 16, TABLE_VALIDATE = 17,
+                           CHAIN_START = 18, CHAIN_WAIT = 19;
     localparam integer SEG_W = MAX_SEGMENTS > 1 ? $clog2(MAX_SEGMENTS) : 1;
     localparam integer TABLE_W = $clog2(2*MAX_SEGMENTS);
 
@@ -154,24 +156,36 @@ module host_dma_queues #(
     wire [63:0] cookie = descriptor[191:128];
     wire [31:0] expected_crc = descriptor[223:192];
     wire [31:0] reserved_word = descriptor[255:224];
-    wire is_segmented = operation == `DMA_GATHER || operation == `DMA_SCATTER ||
+    wire is_linked = ENABLE_LINKED_SEGMENTS && (operation == `DMA_LINKED_GATHER ||
+        operation == `DMA_LINKED_SCATTER || operation == `DMA_LINKED_DIGEST);
+    wire is_segmented = is_linked || operation == `DMA_GATHER || operation == `DMA_SCATTER ||
         operation == `DMA_SEGMENT_DIGEST;
-    wire is_readback = operation == `DMA_READBACK || operation == `DMA_SEGMENT_DIGEST;
-    wire is_pull = operation == `DMA_PULL || operation == `DMA_GATHER;
-    wire is_push = operation == `DMA_PUSH || operation == `DMA_SCATTER;
+    wire is_readback = operation == `DMA_READBACK || operation == `DMA_SEGMENT_DIGEST ||
+        (is_linked && operation == `DMA_LINKED_DIGEST);
+    wire is_pull = operation == `DMA_PULL || operation == `DMA_GATHER ||
+        (is_linked && operation == `DMA_LINKED_GATHER);
+    wire is_push = operation == `DMA_PUSH || operation == `DMA_SCATTER ||
+        (is_linked && operation == `DMA_LINKED_SCATTER);
     wire [32:0] rounded_length = ({1'b0,length} + 33'd7) & ~33'd7;
     wire [64:0] payload_end = {1'b0,address} + 65'(rounded_length);
-    wire [64:0] table_end = {1'b0,address} + (65'(reserved_word) << 4);
-    wire [63:0] transfer_address = is_segmented ? segment_address[segment] : address;
-    wire [31:0] transfer_bytes = is_segmented ? segment_length[segment] : length;
-    wire more_segments = is_segmented && 32'(segment) + 1 < reserved_word;
+    wire [31:0] segment_count = is_linked ? 32'(reserved_word[7:0]) : reserved_word;
+    wire [64:0] table_end = 65'(address) + (is_linked ? 65'd32 : (65'(segment_count) << 4));
+    wire [63:0] planned_address;
+    wire [31:0] planned_length;
+    wire [63:0] transfer_address = is_linked ? planned_address :
+                                   is_segmented ? segment_address[segment] : address;
+    wire [31:0] transfer_bytes = is_linked ? planned_length :
+                                 is_segmented ? segment_length[segment] : length;
+    wire more_segments = is_segmented && 32'(segment) + 1 < segment_count;
 
     wire transfer_shape_ok =
         length != 0 && length <= MAX_PACKET_BYTES && address[2:0] == 0 && address >= region_low &&
+        (!is_linked || address != 0) &&
         (is_segmented ? table_end : payload_end) <= {1'b0,region_high};
     wire basic_format_ok =
         flags[7:3] == 0 && (flags[1] || expected_crc == 0) && (!flags[2] || is_push) &&
-        (is_segmented ? reserved_word != 0 && reserved_word <= MAX_SEGMENTS : reserved_word == 0);
+        (is_segmented ? segment_count != 0 && segment_count <= MAX_SEGMENTS : reserved_word == 0) &&
+        (!is_linked || reserved_word[31:8] != 0);
 
     function automatic logic [64:0] segment_end(
         input logic [63:0] base,
@@ -281,13 +295,34 @@ module host_dma_queues #(
         endcase
     end
 
+    wire chain_read_command, chain_read_ready, chain_done, chain_protocol, chain_valid;
+    wire [63:0] chain_read_address;
+    wire [7:0] chain_status;
+    if (ENABLE_LINKED_SEGMENTS) begin : linked
+        dma_linked_segment_plan #(.MAX_SEGMENTS(MAX_SEGMENTS)) planner (
+            .clk,.reset,.start(state == CHAIN_START),.first_node(address),
+            .aperture_low(region_low),.aperture_high(region_high),.total_length(length),
+            .node_count(reserved_word[7:0]),.generation(reserved_word[31:8]),
+            .rd_cmd_valid(chain_read_command),.rd_cmd_ready(rd_cmd_ready),.rd_cmd_addr(chain_read_address),
+            .rd_valid,.rd_ready(chain_read_ready),.rd_data,.rd_done,.rd_fault,.rd_protocol,
+            .done(chain_done),.status(chain_status),.protocol_error(chain_protocol),.plan_valid(chain_valid),
+            .lookup_index(segment),.lookup_address(planned_address),.lookup_length(planned_length)
+        );
+    end else begin : no_linked
+        assign {chain_read_command,chain_read_address,chain_read_ready,chain_done,chain_status,
+                chain_protocol,chain_valid,planned_address,planned_length} = '0;
+    end
+
     dma_axi64 #(.MAX_BURST(MAX_BURST)) memory_transport (
         .clk, .reset,
-        .rd_cmd_valid(state == DESC_CMD || state == TABLE_CMD || state == PAYLOAD_READ_CMD), .rd_cmd_ready,
-        .rd_cmd_addr(state == DESC_CMD ? sq_address : (state == TABLE_CMD ? address : transfer_address)),
-        .rd_cmd_bytes(state == DESC_CMD ? 32'd32 :
-            (state == TABLE_CMD ? reserved_word << 4 : transfer_bytes)),
-        .rd_valid, .rd_ready(state == DESC_READ || state == TABLE_READ || state == PAYLOAD_READ),
+        .rd_cmd_valid(state == DESC_CMD || state == TABLE_CMD || state == PAYLOAD_READ_CMD ||
+                      (state == CHAIN_WAIT && chain_read_command)), .rd_cmd_ready,
+        .rd_cmd_addr(state == DESC_CMD ? sq_address : state == TABLE_CMD ? address :
+                     state == CHAIN_WAIT ? chain_read_address : transfer_address),
+        .rd_cmd_bytes(state == DESC_CMD || state == CHAIN_WAIT ? 32'd32 :
+                      state == TABLE_CMD ? segment_count << 4 : transfer_bytes),
+        .rd_valid, .rd_ready(state == DESC_READ || state == TABLE_READ || state == PAYLOAD_READ ||
+                            (state == CHAIN_WAIT && chain_read_ready)),
         .rd_data, .rd_keep, .rd_last(), .rd_done, .rd_fault, .rd_protocol,
         .wr_cmd_valid((state == PUSH_CMD && checksum_ok) || state == COMPLETE_CMD), .wr_cmd_ready,
         .wr_cmd_addr(state == COMPLETE_CMD ? cq_address : transfer_address),
@@ -438,12 +473,25 @@ module host_dma_queues #(
                         finish(`DMA_BAD_OP,0,0);
                     end else if (!transfer_shape_ok) begin
                         finish(`DMA_ADDRESS,0,0);
+                    end else if (is_linked) begin
+                        state <= CHAIN_START;
                     end else if (is_segmented) begin
                         state <= TABLE_CMD;
                     end else if (is_push) begin
                         state <= PUSH_OFFER;
                     end else begin
                         state <= PAYLOAD_READ_CMD;
+                    end
+                end
+                CHAIN_START: state <= CHAIN_WAIT;
+                CHAIN_WAIT: if (chain_done) begin
+                    if (chain_protocol) begin
+                        fatal_code <= 1;
+                        state <= FAILED;
+                    end else if (!chain_valid) begin
+                        finish(chain_status,0,0);
+                    end else begin
+                        state <= is_push ? PUSH_OFFER : PAYLOAD_READ_CMD;
                     end
                 end
                 TABLE_CMD: if (rd_cmd_ready)

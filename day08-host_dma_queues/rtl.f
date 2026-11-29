@@ -2,6 +2,7 @@ dma_axi64.sv
 dma_interrupts.sv
 dma_queue_table.sv
 dma_crc32.sv
+dma_linked_segment_plan.sv
 host_dma_queues.sv
 dma_fabric_arbiter.sv
 dma_axi_bank_mux.sv

@@ -45,6 +45,8 @@ class Status(IntEnum):
     CAPTURE_TIMEOUT = 8
     VERIFY_ERROR = 9
     SEGMENT_ERROR = 10
+    CHAIN_ERROR = 11
+    CHAIN_STALE = 12
 
 
 class AxiResponse(IntEnum):

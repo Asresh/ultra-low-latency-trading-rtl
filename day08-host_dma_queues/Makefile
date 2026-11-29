@@ -273,7 +273,7 @@ test: test-axil
 lint: lint-axil
 synth: synth-axil
 
-$(AXIL_BENCH): tb_dma_axil.sv $(MEMORY_MODEL) $(RTL) $(HEADERS) rtl.f
+$(AXIL_BENCH): tb_dma_axil.sv tb_dma_linked_axil.svh $(MEMORY_MODEL) $(RTL) $(HEADERS) rtl.f
 	mkdir -p $(AXIL_BUILD)
 	$(IVERILOG) -g2012 -I . -s tb_dma_axil -o $@ -f rtl.f $< $(MEMORY_MODEL)
 
@@ -316,3 +316,53 @@ waveform-axil: $(AXIL_BENCH) ../scripts/render_vcd_waveform.py
 		--signal 'tb_dma_axil.axil_rvalid=MMIO R valid' \
 		--signal 'tb_dma_axil.axil_rready=MMIO R ready' \
 		--signal 'tb_dma_axil.axil_rdata=MMIO R data'
+
+LINKED_BUILD := $(BUILD)/linked
+LINKED_BENCH := $(LINKED_BUILD)/tb.vvp
+LINKED_PLAN := dma_linked_segment_plan
+.PHONY: test-linked lint-linked synth-linked formal-linked waveform-linked
+test: test-linked
+lint: lint-linked
+synth: synth-linked
+
+$(LINKED_BENCH): tb_dma_axil.sv tb_dma_linked_axil.svh $(MEMORY_MODEL) $(RTL) $(HEADERS) rtl.f
+	mkdir -p $(LINKED_BUILD)
+	$(IVERILOG) -g2012 -I . -s tb_dma_axil -Ptb_dma_axil.LINKED=1 -o $@ -f rtl.f $< $(MEMORY_MODEL)
+
+$(LINKED_BUILD)/vectors.txt: dma_linked_vectors.py dma_linked.py dma_protocol.py
+	mkdir -p $(LINKED_BUILD)
+	$(PYTHON) -B $< $@
+
+test-linked: $(LINKED_BENCH) $(LINKED_BUILD)/vectors.txt
+	$(VVP) $(LINKED_BENCH) +linked=$(LINKED_BUILD)/vectors.txt
+
+lint-linked:
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module banked_host_dma_axil -GENABLE_LINKED_SEGMENTS=1 -f rtl.f
+	$(VERILATOR) --lint-only -Wall -I. --top-module $(LINKED_PLAN) -GMAX_SEGMENTS=1 $(LINKED_PLAN).sv
+
+synth-linked:
+	mkdir -p $(LINKED_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(LINKED_BUILD)/synth.log -p 'read_slang -I. --top $(LINKED_PLAN) $(LINKED_PLAN).sv; synth -top $(LINKED_PLAN) -noabc; check -assert; stat'
+
+formal-linked:
+	mkdir -p $(LINKED_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(LINKED_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_LINKED_DMA -I. --top $(LINKED_PLAN) -G MAX_SEGMENTS=2 $(LINKED_PLAN).sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 22 -set-assumes -prove-asserts -verify'
+
+waveform-linked: $(LINKED_BENCH) $(LINKED_BUILD)/vectors.txt ../scripts/render_vcd_waveform.py
+	$(VVP) $(LINKED_BENCH) +linked=$(LINKED_BUILD)/vectors.txt +waves=$(LINKED_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(LINKED_BUILD)/native.vcd linked-preflight-waveform.svg \
+		--start 930 --end 1590 --title 'Day 08 · The linked metadata plan completes before payload fetch and offer' \
+		--signal 'tb_dma_axil.native_bus_ar_fire=Native AXI AR transfer' \
+		--signal 'tb_dma_axil.link_reads=Bank 0 read bursts accepted' \
+		--signal 'tb_dma_axil.linked_read_address=Last accepted bank 0 AR address' \
+		--signal 'tb_dma_axil.packet_valid=Gather packet offered' \
+		--signal 'tb_dma_axil.packet_ready=Gather sink ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(LINKED_BUILD)/native.vcd linked-commit-waveform.svg \
+		--start 1540 --end 2240 --title 'Day 08 · A peer retires while linked gather and its CQ commit are held' \
+		--signal 'tb_dma_axil.packet_valid=Gather packet valid' \
+		--signal 'tb_dma_axil.packet_ready=Gather sink ready' \
+		--signal 'tb_dma_axil.packet_last=Gather final beat' \
+		--signal 'tb_dma_axil.linked_peer_cq=Peer committed CQ tail' \
+		--signal 'tb_dma_axil.block_write_response=Memory holds B' \
+		--signal 'tb_dma_axil.bvalid=Memory B valid' \
+		--signal 'tb_dma_axil.native_cq0=Linked queue committed CQ tail'

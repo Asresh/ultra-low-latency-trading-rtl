@@ -8,6 +8,8 @@ The [memory integrity path](#memory-readback-and-verified-capture) adds digest-o
 
 [Scatter/gather descriptors](scatter_gather.md) move or verify a logical packet across disjoint AXI address ranges. The [checked segmented waveform](scatter_waveform.svg) shows the payload writes retiring before readback and completion publication.
 
+The optional [linked segment mode](linked-segments.md) preflights generation-tagged scatter/gather nodes before issuing payload operations. Its [preflight trace](linked-preflight-waveform.svg) shows metadata and payload ordering, and its [commit trace](linked-commit-waveform.svg) shows peer progress and CQ retirement under backpressure.
+
 The [restart journal](queue_checkpoint.md) preserves host submission intent and archives committed completions before granting new CQ credit. Its [RTL capture](checkpoint_waveform.svg) crosses 32-bit cursor rollover with a completion write response held.
 
 The [banked duplex DMA top](banked_dma.md) gives each logical queue its own transfer worker and capture lane while sharing one 64-bit AXI memory port. The [isolation waveform](banked_isolation_waveform.svg) shows a peer queue retiring behind two stalled streams, and the [duplex waveform](banked_duplex_waveform.svg) shows reads progressing while a completion write response is held.

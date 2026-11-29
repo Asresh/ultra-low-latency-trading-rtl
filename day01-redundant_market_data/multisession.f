@@ -1,4 +1,7 @@
 mold_session_mux.sv
 mold_session_ingress.sv
 mold_session_config.sv
+mold_byte_difference.sv
+mold_copy_integrity.sv
+integrity_market_data.sv
 multisession_market_data.sv

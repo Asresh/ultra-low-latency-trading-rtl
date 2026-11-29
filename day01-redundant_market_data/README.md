@@ -144,6 +144,10 @@ The optional recovery transport guard qualifies entire reply datagrams against a
 
 The optional snapshot coordinator validates order-book rows before staging them, fences the old slot, installs the new receiver epoch, and releases contiguous deltas after the book commit. A real receiver fixture restores a checksummed image and verifies the rebuilt order table across sequence wrap. [Protocol, host image format and checked waveform](docs/snapshot-cutover.md)
 
+## Exact redundant-feed copy evidence
+
+The optional integrity receiver keeps exact per-session bytes across the reorder and retired windows. It distinguishes live A, live B, and admitted repair, reports the first differing byte of a late copy, and tracks evidence loss separately from market-data flow. [Interfaces, operations example and checked waveforms](docs/copy-integrity.md)
+
 ## Verification and replay
 
 [`scenarios.py`](scenarios.py) builds binary packets and injections. [`wire_codec.py`](wire_codec.py) independently parses and normalizes reference records. [`tb_redundant_market_data.sv`](tb_redundant_market_data.sv) consumes two independently paced streams, compares all 588 output bits, and checks requests, status, snapshots, flow control and cycle budgets.

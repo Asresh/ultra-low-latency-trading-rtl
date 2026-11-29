@@ -262,3 +262,82 @@ waveform-snapshot: $(BUILD)/snapshot-demo.vvp
 		--signal '$(SNAPSHOT_SCOPE).cfg_valid=Native Command' --signal '$(SNAPSHOT_SCOPE).ack_valid=Native Reply' \
 		--signal '$(SNAPSHOT_SCOPE).restore_valid=Book Commit Offer' --signal '$(SNAPSHOT_SCOPE).restore_ready=Book Ready' \
 		--signal '$(SNAPSHOT_SCOPE).delta_used=Buffered Deltas' --signal '$(SNAPSHOT_SCOPE).output_sequence=Live Sequence'
+
+COPY_RTL := mold_byte_difference.sv mold_copy_integrity.sv
+COPY_NATIVE := tb_integrity_receiver
+COPY_UNIT := tb_mold_copy_integrity
+COPY_PROFILE := normal single wide
+COPY_TESTS := $(addprefix test-copy-,$(COPY_PROFILE))
+COPY_IMAGES := $(addsuffix .vvp,$(addprefix $(BUILD)/integrity/,$(COPY_PROFILE)))
+COPY_SEED ?= 76801
+COPY_EDGES ?= 2600
+COPY_TOOLS := copy_integrity_model.py copy_integrity_verify.py
+COPY_REPAIR := mold_repair_lane_mux_with_source.sv
+
+.PHONY: test-copy-integrity $(COPY_TESTS) test-copy-native lint-copy-integrity synth-copy-integrity
+.PHONY: formal-copy-integrity waveform-copy-integrity
+
+regress: test-copy-integrity
+lint: lint-copy-integrity
+synth: synth-copy-integrity
+formal: formal-copy-integrity
+waveform: waveform-copy-integrity
+
+test-copy-integrity: $(COPY_TESTS) test-copy-native
+
+$(COPY_IMAGES): $(BUILD)/integrity/%.vvp: $(COPY_RTL) $(COPY_UNIT).sv $(COPY_TOOLS)
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(COPY_UNIT) `$(PYTHON) -B copy_integrity_verify.py parameters --profile $*` \
+		-o $@ $(COPY_RTL) $(COPY_UNIT).sv
+
+$(COPY_TESTS): test-copy-%: $(BUILD)/integrity/%.vvp
+	$(PYTHON) -B copy_integrity_verify.py unit $(BUILD)/integrity/$*.txt --profile $* \
+		--seed $(COPY_SEED) --edges $(COPY_EDGES)
+	$(VVP) $< +vectors=$(BUILD)/integrity/$*.txt
+
+$(BUILD)/integrity/native.vvp: $(COPY_NATIVE).sv $(RTL) $(MULTI_RTL) $(COPY_REPAIR) rtl.f multisession.f
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -s $(COPY_NATIVE) -o $@ -f rtl.f -f multisession.f $(COPY_REPAIR) $<
+
+test-copy-native: $(BUILD)/integrity/native.vvp
+	$(PYTHON) -B copy_integrity_verify.py native $(BUILD)/integrity/native
+	$(VVP) $< +out=$(BUILD)/integrity/native
+	$(PYTHON) -B copy_integrity_verify.py check $(BUILD)/integrity/native
+
+lint-copy-integrity:
+	$(VERILATOR) --lint-only -Wall --top-module integrity_market_data -f rtl.f -f multisession.f
+	$(VERILATOR) --lint-only -Wall --top-module mold_copy_integrity $(COPY_RTL)
+
+synth-copy-integrity:
+	mkdir -p $(BUILD)
+	$(YOSYS) -ql $(BUILD)/integrity-synth.log -m slang -p 'read_slang --top integrity_market_data $(RTL) $(MULTI_RTL); synth -top integrity_market_data -noabc; check -assert; stat'
+
+formal-copy-integrity:
+	mkdir -p $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/formal-copy-integrity copy_integrity.sby
+
+waveform-copy-integrity: $(BUILD)/integrity/native.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B copy_integrity_verify.py native $(BUILD)/integrity/wave
+	$(VVP) $< +out=$(BUILD)/integrity/wave +wave=$(BUILD)/integrity/wave/receiver.vcd
+	$(PYTHON) -B copy_integrity_verify.py check $(BUILD)/integrity/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/integrity/wave/receiver.vcd docs/copy-integrity.svg \
+		--start 545 --end 1900 --title 'A/B copy evidence survives canonical release' \
+		--signal '$(COPY_NATIVE).feed_repair=Repair on physical feed B' \
+		--signal '$(COPY_NATIVE).event_valid=Canonical event valid' \
+		--signal '$(COPY_NATIVE).output_sequence=Canonical sequence' \
+		--signal '$(COPY_NATIVE).integrity_valid=Evidence valid' \
+		--signal '$(COPY_NATIVE).evidence_sequence=Compared sequence' \
+		--signal '$(COPY_NATIVE).evidence_source=Copy origin A/B' \
+		--signal '$(COPY_NATIVE).late_evidence=Compared after release' \
+		--signal '$(COPY_NATIVE).peer_difference=Exact live-feed mismatch'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/integrity/wave/receiver.vcd docs/copy-integrity-epoch.svg \
+		--start 4930 --end 9720 --title 'Old evidence stays held across a receiver epoch change' \
+		--signal '$(COPY_NATIVE).integrity_valid=Evidence valid' \
+		--signal '$(COPY_NATIVE).integrity_ready=Evidence ready' \
+		--signal '$(COPY_NATIVE).integrity_slot=Evidence slot' \
+		--signal '$(COPY_NATIVE).evidence_epoch=Evidence epoch' \
+		--signal '$(COPY_NATIVE).evidence_sequence=Evidence sequence' \
+		--signal '$(COPY_NATIVE).dut.install=Native epoch install' \
+		--signal '$(COPY_NATIVE).event_valid=Market event valid' \
+		--signal '$(COPY_NATIVE).event_slot=Market event slot' \
+		--signal '$(COPY_NATIVE).output_sequence=Market sequence'

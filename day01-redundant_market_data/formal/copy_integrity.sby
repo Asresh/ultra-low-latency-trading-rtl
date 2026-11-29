@@ -1,0 +1,22 @@
+[tasks]
+safety
+scenarios
+
+[options]
+safety: mode bmc
+safety: depth 19
+scenarios: mode cover
+scenarios: depth 16
+
+[engines]
+safety: abc bmc3
+scenarios: smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_COPY_INTEGRITY --top mold_copy_integrity -G MESSAGE_BYTES=3 -G WINDOW=2 -G RETIRED=1 -G EPOCH_W=2 -G TICK_W=4 -G EVIDENCE_DEPTH=1 mold_byte_difference.sv mold_copy_integrity.sv
+prep -top mold_copy_integrity
+
+[files]
+../mold_byte_difference.sv
+../mold_copy_integrity.sv

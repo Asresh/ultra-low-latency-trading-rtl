@@ -42,7 +42,7 @@ module tb_latency_operation_native;
     wire [127:0] m_starts,m_stops,m_stage_ticks;
     latency_operation_attribution #(.STAGES(2),.ROWS(4),.MAX_SEAM_TICKS(64'd128),
         .PATH_KEYS({24'h010102,24'h030001})) tap (
-        .clk(ref_clk),.rst(native.ref_reset),.now_tick,.active(!epoch_exhausted),
+        .clk(ref_clk),.rst(native.core.ref_reset),.now_tick,.active(!epoch_exhausted),
         .active_epoch(event_epoch),.sample_valid(event_valid),.sample_epoch(event_epoch),.sample_data(event_data),
         .sample_status(),.topology_valid,.occupied_rows(),.sample_counts(),
         .m_valid,.m_ready,.m_status,.m_epoch,.m_tag,.m_present,.m_closed_tick(),

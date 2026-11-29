@@ -4,6 +4,8 @@ Timestamp two observations of the same logical operation even when the endpoints
 
 The design is intended for offline capture, FPGA bring-up, and analysis of a trading datapath. A typical use is to pair a decoded tick, identified by a class and tag, with a later order-intent or egress observation bearing the same key. The measurement starts when the probe accepts its local ready/valid record, so any earlier admission wait needs a separate probe or counter.
 
+The [raw observation flight recorder](observation-capture.md) traces selected probe, stage and tag context before correlation. Its [overrun trace](observation-overrun-waveform.svg) shows native traffic continuing while both diagnostic banks are held, and its [epoch trace](observation-fence-waveform.svg) shows an old FIFO record crossing an actual software flush.
+
 ## Datapath
 
 ```mermaid

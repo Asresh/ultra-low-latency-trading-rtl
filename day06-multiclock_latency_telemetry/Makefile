@@ -104,9 +104,9 @@ waveform: wave-vcd waveform-deadline waveform-discipline
 		--signal 'tb_multiclock_latency_telemetry.ref_clk=Reference Clock' \
 		--signal 'tb_multiclock_latency_telemetry.probe_valid=Probe Valid Mask' \
 		--signal 'tb_multiclock_latency_telemetry.probe_end=Probe End Mask' \
-		--signal 'tb_multiclock_latency_telemetry.dut.report_tag=Report Tag' \
-		--signal 'tb_multiclock_latency_telemetry.dut.report_status=Report Status' \
-		--signal 'tb_multiclock_latency_telemetry.dut.report_latency=Latency (ns)' \
+		--signal 'tb_multiclock_latency_telemetry.dut.core.report_tag=Report Tag' \
+		--signal 'tb_multiclock_latency_telemetry.dut.core.report_status=Report Status' \
+		--signal 'tb_multiclock_latency_telemetry.dut.core.report_latency=Latency (ns)' \
 		--signal 'tb_multiclock_latency_telemetry.event_valid=Report Valid' \
 		--signal 'tb_multiclock_latency_telemetry.report_count=Reports Accepted'
 
@@ -299,3 +299,74 @@ waveform-operation: $(BUILD)/operation-main.vvp
 		--signal '$(OPERATION_TB).sampled_status=Sample decision' --signal '$(OPERATION_TB).m_valid=Timeline valid' \
 		--signal '$(OPERATION_TB).m_epoch=Timeline epoch' --signal '$(OPERATION_TB).m_status=Timeline verdict' \
 		--signal '$(OPERATION_TB).m_present=Stage mask'
+
+OBS_BUILD := $(BUILD)/observation
+OBS_TOP := latency_observation_capture
+OBS_TB := tb_$(OBS_TOP)
+OBS_NATIVE := tb_latency_observation_native
+OBS_CASES := 1 2 4
+OBS_TESTS := $(addprefix observation-,$(OBS_CASES))
+.PHONY: test-observation lint-observation synth-observation formal-observation waveform-observation $(OBS_TESTS)
+test: test-observation
+lint: lint-observation
+synth: synth-observation
+formal: formal-observation
+waveform: waveform-observation
+
+$(OBS_TESTS): observation-%: $(OBS_BUILD)/model-%.vvp
+	$(PYTHON) -B observation_capture_vectors.py $(OBS_BUILD)/vectors-$*.txt --address $* --seed $$((6105+$*))
+	$(VVP) $< +vectors=$(OBS_BUILD)/vectors-$*.txt
+
+$(OBS_BUILD)/model-%.vvp: $(OBS_TOP).sv $(OBS_TB).sv
+	mkdir -p $(OBS_BUILD)
+	$(IVERILOG) -g2012 -s $(OBS_TB) -P$(OBS_TB).ADDRESS_W=$* -o $@ $^
+
+$(OBS_BUILD)/native.vvp: $(OBS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(OBS_BUILD)
+	$(IVERILOG) -g2012 -s $(OBS_NATIVE) -o $@ -f rtl.f $<
+
+$(OBS_BUILD)/native-reverse.vvp: $(OBS_NATIVE).sv $(RTL) rtl.f
+	mkdir -p $(OBS_BUILD)
+	$(IVERILOG) -g2012 -s $(OBS_NATIVE) -P$(OBS_NATIVE).HALF0=13 -P$(OBS_NATIVE).HALF1=2 \
+		-P$(OBS_NATIVE).HALF2=9 -o $@ -f rtl.f $<
+
+test-observation: $(OBS_TESTS) $(OBS_BUILD)/native.vvp $(OBS_BUILD)/native-reverse.vvp
+	$(PYTHON) -B -m unittest test_observation_capture
+	$(VVP) $(OBS_BUILD)/native.vvp +capture=$(OBS_BUILD)/native.txt
+	$(PYTHON) -B observation_capture.py $(OBS_BUILD)/native.txt --native-fixture > $(OBS_BUILD)/native.jsonl
+	$(VVP) $(OBS_BUILD)/native-reverse.vvp +capture=$(OBS_BUILD)/native-reverse.txt
+	$(PYTHON) -B observation_capture.py $(OBS_BUILD)/native-reverse.txt --native-fixture > $(OBS_BUILD)/native-reverse.jsonl
+
+lint-observation:
+	$(VERILATOR) --lint-only -Wall --top-module $(OBS_TOP) $(OBS_TOP).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(OBS_TOP) -GADDRESS_W=1 $(OBS_TOP).sv
+
+synth-observation:
+	mkdir -p $(OBS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(OBS_BUILD)/synth.log -p 'read_slang --top $(OBS_TOP) $(OBS_TOP).sv; synth -top $(OBS_TOP) -noabc; check -assert; stat'
+
+formal-observation:
+	mkdir -p $(OBS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(OBS_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_OBSERVATION_CAPTURE --top $(OBS_TOP) -G ADDRESS_W=1 $(OBS_TOP).sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 14 -set-assumes -prove-asserts -verify'
+
+waveform-observation: $(OBS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
+	$(VVP) $< +wave=$(OBS_BUILD)/native.vcd +capture=$(OBS_BUILD)/waveform.txt
+	$(PYTHON) -B observation_capture.py $(OBS_BUILD)/waveform.txt --native-fixture > $(OBS_BUILD)/waveform.jsonl
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OBS_BUILD)/native.vcd observation-overrun-waveform.svg \
+		--start 410 --end 1050 --title 'Day 06 · Native observations continue while both recorder banks are frozen' \
+		--signal '$(OBS_NATIVE).observation_valid=Native merged acceptance' \
+		--signal '$(OBS_NATIVE).native_tag=Native operation tag' \
+		--signal '$(OBS_NATIVE).frozen_windows=Frozen banks' \
+		--signal '$(OBS_NATIVE).blocked=Blocked observations' \
+		--signal '$(OBS_NATIVE).missed=Blocked trigger matches' \
+		--signal '$(OBS_NATIVE).m_first=Trace header valid' \
+		--signal '$(OBS_NATIVE).m_ready=Trace read ready'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(OBS_BUILD)/native.vcd observation-fence-waveform.svg \
+		--start 1180 --end 1740 --title 'Day 06 · Old-epoch CDC evidence is counted beside a partial trace' \
+		--signal '$(OBS_NATIVE).event_epoch=Native active epoch' \
+		--signal '$(OBS_NATIVE).crossed_epoch=Observation epoch' \
+		--signal '$(OBS_NATIVE).observation_valid=Native merged acceptance' \
+		--signal '$(OBS_NATIVE).collecting_post=Collecting post-context' \
+		--signal '$(OBS_NATIVE).stale=Stale observation count' \
+		--signal '$(OBS_NATIVE).m_first=Trace header valid' \
+		--signal '$(OBS_NATIVE).displayed_reason=Header closure reason'

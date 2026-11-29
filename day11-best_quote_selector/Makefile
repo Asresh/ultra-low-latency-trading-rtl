@@ -225,3 +225,60 @@ child-waveform: build/child-3.vvp
 		--signal '$(CHILD_TB).venue_uncertain=Uncertain venues' --signal '$(CHILD_TB).parent_valid=Parent result' \
 		--signal '$(CHILD_TB).parent_ready=Parent ready' \
 		--signal '$(CHILD_TB).parent_filled=Parent filled' --signal '$(CHILD_TB).parent_expired=Parent expired'
+
+VENUE_EPOCH := quote_venue_epoch_selector
+VENUE_EPOCH_TB := tb_quote_venue_epoch_selector
+VENUE_EPOCH_RTL := quote_venue_epoch_store.sv quote_reduce_side.sv quote_bbo.sv $(VENUE_EPOCH).sv
+VENUE_EPOCH_CASES := epoch-default epoch-solo epoch-odd
+VENUE_EPOCH_SEED ?= 211117
+VENUE_EPOCH_CYCLES ?= 1800
+
+.PHONY: test-venue-epoch lint-venue-epoch synth-venue-epoch formal-venue-epoch venue-epoch-waveform $(VENUE_EPOCH_CASES)
+test: test-venue-epoch
+lint: lint-venue-epoch
+synth: synth-venue-epoch
+formal: formal-venue-epoch
+waveform: venue-epoch-waveform
+
+test-venue-epoch: $(VENUE_EPOCH_CASES)
+
+define venue_epoch_case
+build/epoch-$(1).vvp: $(VENUE_EPOCH_RTL) $(VENUE_EPOCH_TB).sv quote_codes.svh | build
+	$(IVERILOG) -g2012 -I. -s $(VENUE_EPOCH_TB) -P$(VENUE_EPOCH_TB).INSTRUMENTS=$(2) \
+		-P$(VENUE_EPOCH_TB).VENUES=$(3) -o $$@ $(VENUE_EPOCH_RTL) $(VENUE_EPOCH_TB).sv
+
+epoch-$(1): build/epoch-$(1).vvp
+	$(PYTHON) -B quote_venue_epoch_vectors.py build/epoch-$(1).hex --instruments $(2) --venues $(3) \
+		--seed $(VENUE_EPOCH_SEED) --cycles $(VENUE_EPOCH_CYCLES)
+	$(VVP) $$< +vectors=build/epoch-$(1).hex
+endef
+
+$(eval $(call venue_epoch_case,default,4,4))
+$(eval $(call venue_epoch_case,solo,1,1))
+$(eval $(call venue_epoch_case,odd,3,5))
+
+lint-venue-epoch:
+	$(VERILATOR) --lint-only -Wall --top-module $(VENUE_EPOCH) $(VENUE_EPOCH_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module $(VENUE_EPOCH) -GINSTRUMENTS=1 -GVENUES=1 $(VENUE_EPOCH_RTL)
+
+synth-venue-epoch: | build
+	$(YOSYS) -Q -q -m slang -l build/venue-epoch-synth.log -p 'read_slang --top $(VENUE_EPOCH) $(VENUE_EPOCH_RTL); synth -top $(VENUE_EPOCH) -noabc; check -assert; stat'
+
+formal-venue-epoch: | build
+	$(SBY) -f --prefix build/venue-epoch-formal venue_epoch.sby
+
+venue-epoch-waveform: build/epoch-default.vvp
+	$(PYTHON) -B quote_venue_epoch_vectors.py build/epoch-wave.hex --instruments 4 --venues 4 --cycles 0
+	$(VVP) $< +vectors=build/epoch-wave.hex +wave=build/venue-epoch.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/venue-epoch.vcd docs/venue-epoch.svg \
+		--start 205 --end 370 --title 'A sequence fault fences one venue until its complete image publishes' \
+		--signal '$(VENUE_EPOCH_TB).clk=Clock' \
+		--signal '$(VENUE_EPOCH_TB).cmd_op=Command operation' \
+		--signal '$(VENUE_EPOCH_TB).cmd_venue=Command venue' \
+		--signal '$(VENUE_EPOCH_TB).ack_code=Acknowledgement' \
+		--signal '$(VENUE_EPOCH_TB).venue_healthy=Live venue mask' \
+		--signal '$(VENUE_EPOCH_TB).venue_epochs=Live venue epochs' \
+		--signal '$(VENUE_EPOCH_TB).query_valid=Query valid' \
+		--signal '$(VENUE_EPOCH_TB).result_valid=Result valid' \
+		--signal '$(VENUE_EPOCH_TB).result_venue_healthy=Sampled live mask' \
+		--signal '$(VENUE_EPOCH_TB).result_ask_price=Best ask'

@@ -155,6 +155,10 @@ fences uncertain sends, and reports confirmed fills and unsent expiry at
 the parent level. The guide includes the native handoff test and its
 simulation waveform.
 
+## Generation-fenced venue recovery
+
+The optional venue-epoch top excludes a disconnected or gapped feed while healthy venues remain queryable. It publishes a complete CRC-checked image for the recovering venue and returns the exact source epochs sampled by the native BBO pipeline. [Recovery contract, live-feed use case and checked waveform](venue-epoch.md)
+
 ## Reproduce
 
 Use Python 3.9+, Icarus Verilog, Verilator, and Yosys.

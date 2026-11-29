@@ -166,3 +166,234 @@ investigation-waveform: $(BUILD)/investigator-3.vvp
 		--signal 'tb_drop_copy_investigator.s_copy_ready=Late copy ready' \
 		--signal 'tb_drop_copy_investigator.m_record_index=Diagnostic record' \
 		--signal 'tb_drop_copy_investigator.namespace_incidents=Incident bitmap'
+
+SETTLEMENT_RTL := drop_copy_settlement_core.sv drop_copy_settlement.sv
+SETTLEMENT_TB := tb_drop_copy_settlement
+.PHONY: test-settlement lint-settlement synth-settlement formal-settlement waveform-settlement
+test: test-settlement
+lint: lint-settlement
+synth: synth-settlement
+formal: formal-settlement
+waveform: waveform-settlement
+
+define settlement_case
+build/settlement-$(1).vvp: $(SETTLEMENT_TB).sv $(SETTLEMENT_RTL) reconcile_defs.svh | build
+	$(IVERILOG) -g2012 -I. -s $(SETTLEMENT_TB) -P$(SETTLEMENT_TB).NAMESPACES=$(2) \
+		-P$(SETTLEMENT_TB).SLOTS=$(3) -o $$@ $$(filter %.sv,$$^)
+build/settlement-$(1).hex: settlement_vectors.py settlement_model.py | build
+	$(PYTHON) -B settlement_vectors.py $$@ --namespaces $(2) --slots $(3) --seed $(4)
+.PHONY: settlement-$(1)
+settlement-$(1): build/settlement-$(1).vvp build/settlement-$(1).hex
+	$(VVP) $$< +tape=build/settlement-$(1).hex
+endef
+
+$(eval $(call settlement_case,main,3,6,19017))
+$(eval $(call settlement_case,solo,1,2,22071))
+$(eval $(call settlement_case,odd,4,9,12277))
+
+build/settlement-native.vvp: tb_native_drop_copy_settlement.sv $(SETTLEMENT_RTL) drop_copy_reconciliation.sv reconcile_defs.svh | build
+	$(IVERILOG) -g2012 -I. -s tb_native_drop_copy_settlement -o $@ $(filter %.sv,$^)
+
+test-settlement: settlement-main settlement-solo settlement-odd build/settlement-native.vvp
+	$(VVP) build/settlement-native.vvp
+
+lint-settlement:
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_settlement $(SETTLEMENT_RTL)
+
+synth-settlement: | build
+	$(YOSYS) -Q -q -m slang -l build/settlement-synth.log -p 'read_slang -I. --top drop_copy_settlement $(SETTLEMENT_RTL); synth -top drop_copy_settlement -noabc; check -assert; stat'
+
+formal-settlement: | build
+	$(SBY) -f --prefix build/settlement-formal settlement.sby
+
+waveform-settlement: build/settlement-native.vvp
+	$(VVP) $< +wave=build/settlement-link.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/settlement-link.vcd settlement-waveform.svg \
+		--start 65 --end 710 --title 'Paired execution lifecycle · Replay and busts preserve exact balances' \
+		--signal 'tb_native_drop_copy_settlement.native_status=Native verdict' \
+		--signal 'tb_native_drop_copy_settlement.m_valid=Receipt valid' \
+		--signal 'tb_native_drop_copy_settlement.m_ready=Receipt ready' \
+		--signal 'tb_native_drop_copy_settlement.m_outcome=Settlement verdict' \
+		--signal 'tb_native_drop_copy_settlement.m_epoch=Evidence epoch' \
+		--signal 'tb_native_drop_copy_settlement.m_position=Net position' \
+		--signal 'tb_native_drop_copy_settlement.m_cash=Net cash debit in quote units' \
+		--signal 'tb_native_drop_copy_settlement.occupancy=Retained fingerprints'
+
+.PHONY: test-settlement-archive
+test-settlement: test-settlement-archive
+
+test-settlement-archive: test-investigator
+	$(PYTHON) -B settlement_archive.py build/investigator-3/hardware.dca \
+		--seal build/investigator-3/hardware.seal.json --slots 12 --include-rows > build/settlement-archive.json
+
+CHECKPOINT_RTL := drop_copy_settlement_core.sv drop_copy_settlement_checkpoint.sv
+.PHONY: test-settlement-checkpoint lint-settlement-checkpoint synth-settlement-checkpoint formal-settlement-checkpoint waveform-settlement-checkpoint
+test: test-settlement-checkpoint
+lint: lint-settlement-checkpoint
+synth: synth-settlement-checkpoint
+formal: formal-settlement-checkpoint
+waveform: waveform-settlement-checkpoint
+
+build/settlement-checkpoint.vvp: tb_drop_copy_settlement_checkpoint.sv $(CHECKPOINT_RTL) reconcile_defs.svh | build
+	$(IVERILOG) -g2012 -I. -s tb_drop_copy_settlement_checkpoint -o $@ $(filter %.sv,$^)
+
+build/checkpoint-fixture.hex: settlement_checkpoint_image.py settlement_model.py | build
+	$(PYTHON) -B settlement_checkpoint_image.py fixture $@
+
+test-settlement-checkpoint: build/settlement-checkpoint.vvp build/checkpoint-fixture.hex
+	$(VVP) $< +fixture=build/checkpoint-fixture.hex +capture=build/checkpoint-test.hex
+	$(PYTHON) -B settlement_checkpoint_image.py check build/checkpoint-test.hex build/native-checkpoint.dcs
+
+lint-settlement-checkpoint:
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_settlement_checkpoint $(CHECKPOINT_RTL)
+
+synth-settlement-checkpoint: | build
+	$(YOSYS) -Q -q -m slang -l build/settlement-checkpoint-synth.log -p 'read_slang -I. --top drop_copy_settlement_checkpoint $(CHECKPOINT_RTL); synth -top drop_copy_settlement_checkpoint -noabc; check -assert; stat'
+
+formal-settlement-checkpoint: | build
+	$(SBY) -f --prefix build/settlement-checkpoint-formal settlement_checkpoint.sby
+
+waveform-settlement-checkpoint: build/settlement-checkpoint.vvp build/checkpoint-fixture.hex
+	$(VVP) $< +fixture=build/checkpoint-fixture.hex +capture=build/checkpoint-wave.hex +wave=build/checkpoint-live.vcd
+	$(PYTHON) -B settlement_checkpoint_image.py check build/checkpoint-wave.hex build/wave-checkpoint.dcs
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/checkpoint-live.vcd settlement-checkpoint-waveform.svg \
+		--start 500 --end 970 --title 'Settlement image · A concurrent bust fences a stale restore' \
+		--signal 'tb_drop_copy_settlement_checkpoint.admin_valid=Restore request' \
+		--signal 'tb_drop_copy_settlement_checkpoint.load_valid=Image row' \
+		--signal 'tb_drop_copy_settlement_checkpoint.revision=Live revision' \
+		--signal 'tb_drop_copy_settlement_checkpoint.s_valid=Native diagnostic' \
+		--signal 'tb_drop_copy_settlement_checkpoint.dut.active=Selected ledger bank' \
+		--signal 'tb_drop_copy_settlement_checkpoint.done_status=Restore verdict' \
+		--signal 'tb_drop_copy_settlement_checkpoint.done_valid=Receipt valid' \
+		--signal 'tb_drop_copy_settlement_checkpoint.position=Packed live positions'
+
+EVIDENCE_TOP := drop_copy_ordered_partitions
+EVIDENCE_RTL := drop_copy_evidence_gate.sv
+EVIDENCE_TB := tb_drop_copy_evidence_gate
+EVIDENCE_NATIVE := tb_native_ordered_drop_copy
+EVIDENCE_PROFILES := evidence-main evidence-solo evidence-wide
+.PHONY: test-evidence lint-evidence synth-evidence formal-evidence waveform-evidence $(EVIDENCE_PROFILES)
+
+test: test-evidence
+lint: lint-evidence
+synth: synth-evidence
+formal: formal-evidence
+waveform: waveform-evidence
+
+define evidence_case
+build/evidence-$(1).vvp: $(EVIDENCE_RTL) $(EVIDENCE_TB).sv $(HEADERS) | build
+	$(IVERILOG) -g2012 -I. -s $(EVIDENCE_TB) -P$(EVIDENCE_TB).NAMESPACES=$(2) \
+		-P$(EVIDENCE_TB).DEPTH=$(3) -o $$@ $$(filter %.sv,$$^)
+
+build/evidence-$(1).hex: evidence_sequence_vectors.py evidence_sequence_model.py | build
+	$(PYTHON) -B evidence_sequence_vectors.py $$@ --namespaces $(2) --depth $(3) --seed $(4)
+
+evidence-$(1): build/evidence-$(1).vvp build/evidence-$(1).hex
+	$(VVP) $$< +tape=build/evidence-$(1).hex
+endef
+
+$(eval $(call evidence_case,main,3,4,17143))
+$(eval $(call evidence_case,solo,1,1,17169))
+$(eval $(call evidence_case,wide,5,7,17253))
+
+build/evidence-native.vvp: $(RTL) $(EVIDENCE_NATIVE).sv rtl.f $(HEADERS) | build
+	$(IVERILOG) -g2012 -I. -s $(EVIDENCE_NATIVE) -o $@ -f rtl.f $(EVIDENCE_NATIVE).sv
+
+test-evidence: $(EVIDENCE_PROFILES) build/evidence-native.vvp
+	$(VVP) build/evidence-native.vvp
+
+lint-evidence:
+	$(VERILATOR) --lint-only -Wall --top-module $(EVIDENCE_TOP) -f rtl.f
+	$(VERILATOR) --lint-only -Wall --top-module $(EVIDENCE_TOP) -GNAMESPACES=1 -GDEPTH=1 -GSETS=1 -f rtl.f
+
+synth-evidence: | build
+	$(YOSYS) -Q -q -m slang -l build/evidence-synth.log -p 'read_slang -I. --top $(EVIDENCE_TOP) $(RTL); synth -top $(EVIDENCE_TOP) -noabc; check -assert; stat'
+
+formal-evidence: | build
+	$(SBY) -f --prefix build/evidence-proof evidence_gate.sby
+
+waveform-evidence: build/evidence-native.vvp
+	$(VVP) $< +wave=build/evidence-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/evidence-native.vcd evidence-waveform.svg \
+		--start 100 --end 480 --title 'Ordered evidence · Native settlement waits for exact overlap after a conflict' \
+		--signal '$(EVIDENCE_NATIVE).quarantined=Quarantined streams (mask)' \
+		--signal '$(EVIDENCE_NATIVE).replay_required=Required exact overlap (mask)' \
+		--signal '$(EVIDENCE_NATIVE).report_valid=Evidence receipt valid (mask)' \
+		--signal '$(EVIDENCE_NATIVE).primary_ingress_status=Primary evidence outcome' \
+		--signal '$(EVIDENCE_NATIVE).ctl_valid=Reconnect receipt valid' \
+		--signal '$(EVIDENCE_NATIVE).ctl_status=Reconnect outcome' \
+		--signal '$(EVIDENCE_NATIVE).m_valid=Native diagnostic valid' \
+		--signal '$(EVIDENCE_NATIVE).m_namespace=Native namespace' \
+		--signal '$(EVIDENCE_NATIVE).settlement_valid=Settlement receipt valid' \
+		--signal '$(EVIDENCE_NATIVE).settlement_position=Settlement position'
+
+CLOSE_RTL := drop_copy_close_statement.sv
+CLOSE_TB := tb_drop_copy_close_statement
+CLOSE_NATIVE := tb_native_drop_copy_close
+CLOSE_PROFILES := close-main close-solo close-wide
+.PHONY: test-close lint-close synth-close formal-close waveform-close $(CLOSE_PROFILES)
+test: test-close
+lint: lint-close
+synth: synth-close
+formal: formal-close
+waveform: waveform-close
+
+define close_case
+build/close-$(1).vvp: $(CLOSE_RTL) $(CLOSE_TB).sv | build
+	$(IVERILOG) -g2012 -I. -s $(CLOSE_TB) -P$(CLOSE_TB).NAMESPACES=$(2) \
+		-P$(CLOSE_TB).SLOTS=$(3) -o $$@ $$^
+
+build/close-$(1).hex: close_statement_vectors.py | build
+	$(PYTHON) -B close_statement_vectors.py $$@ --namespaces $(2) --slots $(3) --seed $(4)
+
+close-$(1): build/close-$(1).vvp build/close-$(1).hex
+	$(VVP) $$< +tape=build/close-$(1).hex
+endef
+
+$(eval $(call close_case,main,3,12,172409))
+$(eval $(call close_case,solo,1,1,17419))
+$(eval $(call close_case,wide,5,17,17353))
+
+build/close-native.vvp: $(RTL) $(CLOSE_NATIVE).sv rtl.f $(HEADERS) | build
+	$(IVERILOG) -g2012 -I. -s $(CLOSE_NATIVE) -o $@ -f rtl.f $(CLOSE_NATIVE).sv
+
+test-close: $(CLOSE_PROFILES) build/close-native.vvp
+	$(VVP) build/close-native.vvp
+
+lint-close:
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_close_ledger -f rtl.f
+	$(VERILATOR) --lint-only -Wall -I. --top-module drop_copy_close_ledger \
+		-GNAMESPACES=1 -GSLOTS=1 -GREV_W=1 -GID_W=1 -f rtl.f
+
+synth-close: | build
+	$(YOSYS) -Q -q -T -m slang -l build/close-synth.log -p 'read_slang -I. --top drop_copy_close_ledger $(RTL); synth -top drop_copy_close_ledger -noabc; check -assert; stat'
+
+formal-close: | build
+	$(SBY) -f --prefix build/close-statement-proof close_statement.sby
+
+waveform-close: build/close-native.vvp ../scripts/render_vcd_waveform.py
+	$(VVP) $< +wave=build/close-native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/close-native.vcd close-statement-waveform.svg \
+		--start 205 --end 375 --title 'Venue close statement · Independent positions and cash expose the discrepant namespace' \
+		--signal '$(CLOSE_NATIVE).row_valid=Statement row valid' \
+		--signal '$(CLOSE_NATIVE).row_namespace=Statement namespace' \
+		--signal '$(CLOSE_NATIVE).detail_valid=Comparison valid' \
+		--signal '$(CLOSE_NATIVE).detail_ready=Comparison ready' \
+		--signal '$(CLOSE_NATIVE).detail_namespace=Compared namespace' \
+		--signal '$(CLOSE_NATIVE).detail_position_delta=Signed position difference' \
+		--signal '$(CLOSE_NATIVE).detail_cash_delta=Signed cash difference' \
+		--signal '$(CLOSE_NATIVE).detail_diff=Field difference bitmap' \
+		--signal '$(CLOSE_NATIVE).done_valid=Receipt valid' \
+		--signal '$(CLOSE_NATIVE).done_status=Receipt status'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/close-native.vcd close-revision-waveform.svg \
+		--start 475 --end 785 --title 'Venue close statement · A native bust invalidates close authorization while the receipt is held' \
+		--signal '$(CLOSE_NATIVE).booked_valid=Native settlement valid' \
+		--signal '$(CLOSE_NATIVE).booked_outcome=Native settlement outcome' \
+		--signal '$(CLOSE_NATIVE).ledger_revision=Live revision' \
+		--signal '$(CLOSE_NATIVE).ledger_quiescent=Ledger quiescent' \
+		--signal '$(CLOSE_NATIVE).done_id=Statement identifier' \
+		--signal '$(CLOSE_NATIVE).done_revision=Receipt revision' \
+		--signal '$(CLOSE_NATIVE).done_status=Receipt status' \
+		--signal '$(CLOSE_NATIVE).done_valid=Receipt valid' \
+		--signal '$(CLOSE_NATIVE).done_ready=Receipt ready' \
+		--signal '$(CLOSE_NATIVE).close_authorized=Close authorized at transfer'

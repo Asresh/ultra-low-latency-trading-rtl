@@ -1,0 +1,22 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 13
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top drop_copy_close_statement -D FORMAL_CLOSE -G NAMESPACES=2 -G SLOTS=2 -G REV_W=3 -G ID_W=3 drop_copy_close_statement.sv
+prep -top drop_copy_close_statement
+memory_map
+opt
+check -assert
+
+[files]
+drop_copy_close_statement.sv

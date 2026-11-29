@@ -12,7 +12,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import BinaryIO, Iterator
+from typing import BinaryIO, Callable, Iterator
 
 from drop_copy_audit import MAX64, AuditError, Profile, Record, Replay
 
@@ -105,7 +105,9 @@ class Seal:
 
 
 def verify(path: Path,profile: Profile,*,expected: Seal | None = None,max_cycles: int = 1_000_000_000,
-           namespace: int | None = None,execution: int | None = None) -> tuple[dict,Seal]:
+           namespace: int | None = None,execution: int | None = None,
+           observe: Callable[[Record],None] | None = None) -> tuple[dict,Seal]:
+    """Verify one stream. Keep observer state private until the seal passes."""
     if expected and expected.layout != profile:
         raise AuditError("requested layout differs from the independent seal")
     replay = Replay(profile,max_cycles,namespace,execution)
@@ -114,6 +116,8 @@ def verify(path: Path,profile: Profile,*,expected: Seal | None = None,max_cycles
         for binary,record in decode_frames(stream,profile):
             replay.advance(record)
             digest.update(binary)
+            if observe is not None:
+                observe(record)
     summary = replay.summary()
     seal = Seal(profile,summary["run"],summary["records"],summary["through_cycle"],digest.hexdigest())
     if expected:

@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="598" viewBox="0 0 1160 598" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Venue close statement · Independent positions and cash expose the discrepant namespace</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Venue close statement · Independent positions and cash expose the discrepant namespace</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Statement row valid</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">Statement namespace</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">Comparison valid</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">Comparison ready</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">Compared namespace</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">Signed position differe…</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Signed cash difference</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Field difference bitmap</text>
+<rect x="22" y="424" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="449.00" class="" text-anchor="start">Receipt valid</text>
+<text x="32.00" y="492.00" class="" text-anchor="start">Receipt status</text>
+<path class="ruler" d="M218.00 80V512"/>
+<text x="218.00" y="536.00" class="axis" text-anchor="middle">205</text>
+<path class="ruler" d="M298.21 80V512"/>
+<text x="298.21" y="536.00" class="axis" text-anchor="middle">220</text>
+<path class="ruler" d="M405.15 80V512"/>
+<text x="405.15" y="536.00" class="axis" text-anchor="middle">240</text>
+<path class="ruler" d="M512.09 80V512"/>
+<text x="512.09" y="536.00" class="axis" text-anchor="middle">260</text>
+<path class="ruler" d="M619.03 80V512"/>
+<text x="619.03" y="536.00" class="axis" text-anchor="middle">280</text>
+<path class="ruler" d="M725.97 80V512"/>
+<text x="725.97" y="536.00" class="axis" text-anchor="middle">300</text>
+<path class="ruler" d="M832.91 80V512"/>
+<text x="832.91" y="536.00" class="axis" text-anchor="middle">320</text>
+<path class="ruler" d="M939.85 80V512"/>
+<text x="939.85" y="536.00" class="axis" text-anchor="middle">340</text>
+<path class="ruler" d="M1046.79 80V512"/>
+<text x="1046.79" y="536.00" class="axis" text-anchor="middle">360</text>
+<path class="ruler" d="M1127.00 80V512"/>
+<text x="1127.00" y="536.00" class="axis" text-anchor="middle">375</text>
+<path class="trace" d="M218.00 111.00H298.21"/>
+<path class="edge" d="M298.21 111.00V89.00"/>
+<path class="trace" d="M298.21 89.00H405.15"/>
+<path class="edge" d="M405.15 89.00V111.00"/>
+<path class="trace" d="M405.15 111.00H1127.00"/>
+<path class="bus gap" d="M218.00 143.00L223.00 131.00H293.21L298.21 143.00L293.21 155.00H223.00Z"/>
+<text x="258.10" y="147.00" class="value" text-anchor="middle">X</text>
+<path class="bus" d="M298.21 143.00L303.21 131.00H346.68L351.68 143.00L346.68 155.00H303.21Z"/>
+<text x="324.94" y="147.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus" d="M351.68 143.00L356.68 131.00H1122.00L1127.00 143.00L1122.00 155.00H356.68Z"/>
+<text x="739.34" y="147.00" class="value" text-anchor="middle">0x0</text>
+<path class="trace" d="M218.00 197.00H431.88"/>
+<path class="edge" d="M431.88 197.00V175.00"/>
+<path class="trace" d="M431.88 175.00H859.65"/>
+<path class="edge" d="M859.65 175.00V197.00"/>
+<path class="trace" d="M859.65 197.00H1127.00"/>
+<path class="trace" d="M218.00 240.00H619.03"/>
+<path class="edge" d="M619.03 240.00V218.00"/>
+<path class="trace" d="M619.03 218.00H672.50"/>
+<path class="edge" d="M672.50 218.00V240.00"/>
+<path class="trace" d="M672.50 240.00H832.91"/>
+<path class="edge" d="M832.91 240.00V218.00"/>
+<path class="trace" d="M832.91 218.00H886.38"/>
+<path class="edge" d="M886.38 218.00V240.00"/>
+<path class="trace" d="M886.38 240.00H1127.00"/>
+<path class="bus" d="M218.00 272.00L223.00 260.00H640.76L645.76 272.00L640.76 284.00H223.00Z"/>
+<text x="431.88" y="276.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M645.76 272.00L650.76 260.00H1122.00L1127.00 272.00L1122.00 284.00H650.76Z"/>
+<text x="886.38" y="276.00" class="value" text-anchor="middle">0x1</text>
+<path class="bus gap" d="M218.00 315.00L223.00 303.00H373.41L378.41 315.00L373.41 327.00H223.00Z"/>
+<text x="298.21" y="319.00" class="value" text-anchor="middle">X</text>
+<path class="bus" d="M378.41 315.00L383.41 303.00H640.76L645.76 315.00L640.76 327.00H383.41Z"/>
+<text x="512.09" y="319.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M645.76 315.00L650.76 303.00H1122.00L1127.00 315.00L1122.00 327.00H650.76Z"/>
+<text x="886.38" y="319.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus gap" d="M218.00 358.00L223.00 346.00H373.41L378.41 358.00L373.41 370.00H223.00Z"/>
+<text x="298.21" y="362.00" class="value" text-anchor="middle">X</text>
+<path class="bus" d="M378.41 358.00L383.41 346.00H640.76L645.76 358.00L640.76 370.00H383.41Z"/>
+<text x="512.09" y="362.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M645.76 358.00L650.76 346.00H1122.00L1127.00 358.00L1122.00 370.00H650.76Z"/>
+<text x="886.38" y="362.00" class="value" text-anchor="middle">0xE</text>
+<path class="bus gap" d="M218.00 401.00L223.00 389.00H373.41L378.41 401.00L373.41 413.00H223.00Z"/>
+<text x="298.21" y="405.00" class="value" text-anchor="middle">X</text>
+<path class="bus" d="M378.41 401.00L383.41 389.00H640.76L645.76 401.00L640.76 413.00H383.41Z"/>
+<text x="512.09" y="405.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M645.76 401.00L650.76 389.00H1122.00L1127.00 401.00L1122.00 413.00H650.76Z"/>
+<text x="886.38" y="405.00" class="value" text-anchor="middle">0xF</text>
+<path class="trace" d="M218.00 455.00H859.65"/>
+<path class="edge" d="M859.65 455.00V433.00"/>
+<path class="trace" d="M859.65 433.00H1073.53"/>
+<path class="edge" d="M1073.53 433.00V455.00"/>
+<path class="trace" d="M1073.53 455.00H1127.00"/>
+<path class="bus" d="M218.00 487.00L223.00 475.00H854.65L859.65 487.00L854.65 499.00H223.00Z"/>
+<text x="538.82" y="491.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M859.65 487.00L864.65 475.00H1122.00L1127.00 487.00L1122.00 499.00H864.65Z"/>
+<text x="993.32" y="491.00" class="value" text-anchor="middle">0x9</text>
+<text x="1127.00" y="562.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

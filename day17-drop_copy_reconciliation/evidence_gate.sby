@@ -1,0 +1,24 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 13
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top drop_copy_evidence_gate -D FORMAL_EVIDENCE -G NAMESPACES=1 -G DEPTH=2 -G GENERATION_W=2 -G SEQUENCE_W=3 drop_copy_evidence_gate.sv
+prep -top drop_copy_evidence_gate
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+reconcile_defs.svh
+drop_copy_evidence_gate.sv

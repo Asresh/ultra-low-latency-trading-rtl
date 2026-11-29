@@ -1,0 +1,25 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 12
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang -I. --top drop_copy_settlement_checkpoint -D FORMAL_SETTLEMENT_CHECKPOINT -G NAMESPACES=1 -G SLOTS=1 -G REV_W=3 drop_copy_settlement_core.sv drop_copy_settlement_checkpoint.sv
+prep -top drop_copy_settlement_checkpoint
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+drop_copy_settlement_core.sv
+drop_copy_settlement_checkpoint.sv
+reconcile_defs.svh

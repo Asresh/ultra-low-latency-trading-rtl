@@ -125,6 +125,24 @@ Run `make test-partitions`, `make formal-partitions`, and `make partition-wavefo
 
 See the [DCA1 investigation workflow, interface, and checked waveform](investigation.md). Run `make test-investigator` to reproduce the end-to-end checks across three namespace and set geometries.
 
+The [matched settlement projection](settlement-projection.md) turns
+definitive native fills and busts into exact per-namespace exposure.
+It retains execution fingerprints across evidence epoch changes.
+
+The [settlement checkpoint top](settlement-checkpoint.md) exports
+native lifecycle state and restores a checked image through an
+inactive bank with a revision fence.
+
+The optional [ordered evidence ingress](evidence-recovery.md) verifies
+source ordinals and exact reconnect overlap before native pairing. A
+changed replay quarantines its own stream while other namespaces
+continue reconciling.
+
+The [venue close statement](close-statement.md) compares independent closing
+balances with an exact native ledger revision. It identifies the affected
+namespaces and withholds archival authorization when late evidence changes
+the ledger while the receipt is held.
+
 ## From the RTL simulation
 
 ![SystemVerilog drop-copy reconciliation showing a held staging report, successful pairing, and a quantity and price conflict](waveform.svg)

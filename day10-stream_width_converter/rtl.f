@@ -4,3 +4,4 @@ streaming_gearbox.sv
 spliced_packet_gearbox.sv
 channel_packet_pool.sv
 fcs_packet_gearbox.sv
+fragment_lane_reassembler.sv

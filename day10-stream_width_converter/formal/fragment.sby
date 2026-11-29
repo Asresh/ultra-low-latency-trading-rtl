@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 11
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top fragment_lane_reassembler -D FORMAL_FRAGMENT -G LANES=2 -G FLOWS=2 -G WINDOW=2 -G MAX_FRAME=4 -G IN_BYTES=2 -G OUT_BYTES=2 -G SEQ_W=3 -G RUN_W=2 fragment_lane_reassembler.sv
+prep -top fragment_lane_reassembler
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../fragment_lane_reassembler.sv

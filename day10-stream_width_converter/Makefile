@@ -334,3 +334,72 @@ fcs-waveform: $(BUILD)/fcs-main.vvp $(BUILD)/fcs-wave/commands.txt
 		--signal '$(FCS_TB).dut.core.approved=Approved banks' --signal '$(FCS_TB).m_valid=Edited output valid' \
 		--signal '$(FCS_TB).m_ready=Edited output ready' --signal '$(FCS_TB).m_tag=Edited output tag' \
 		--signal '$(FCS_TB).m_last=Edited output last' --signal '$(FCS_TB).m_data=Edited output bytes'
+
+FRAGMENT_RTL := fragment_lane_reassembler.sv
+FRAGMENT_TB := tb_fragment_lane_reassembler
+FRAGMENT_MODELS := fragment_reassembly_vectors.py fragment_reassembly_model.py
+FRAGMENT_MATRIX := fragment-main fragment-tiny fragment-wide
+.PHONY: fragment-test fragment-lint fragment-synth fragment-formal fragment-waveform $(FRAGMENT_MATRIX)
+
+test: fragment-test
+lint: fragment-lint
+synth: fragment-synth
+formal: fragment-formal
+waveform: fragment-waveform
+
+define fragment_case
+$(BUILD)/fragment-$(1).vvp: $(FRAGMENT_RTL) $(FRAGMENT_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(FRAGMENT_TB) -P$(FRAGMENT_TB).LANES=$(2) -P$(FRAGMENT_TB).FLOWS=$(3) \
+		-P$(FRAGMENT_TB).WINDOW=$(4) -P$(FRAGMENT_TB).IN_BYTES=$(5) -P$(FRAGMENT_TB).OUT_BYTES=$(6) \
+		-P$(FRAGMENT_TB).MAX_FRAME=$(7) -o $$@ $$^
+
+$(BUILD)/fragment-$(1).hex: $(FRAGMENT_MODELS) | $(BUILD)
+	$(PYTHON) -B fragment_reassembly_vectors.py $$@ --lanes $(2) --flows $(3) --window $(4) \
+		--in-width $(5) --out-width $(6) --capacity $(7) --seed $(8)
+
+fragment-$(1): $(BUILD)/fragment-$(1).vvp $(BUILD)/fragment-$(1).hex
+	$(VVP) $$< +tape=$(BUILD)/fragment-$(1).hex
+endef
+
+$(eval $(call fragment_case,main,3,2,3,4,3,24,10351))
+$(eval $(call fragment_case,tiny,2,1,2,1,2,13,17354))
+$(eval $(call fragment_case,wide,4,3,5,7,5,31,18442))
+
+$(BUILD)/fragment-link.vvp: $(FRAGMENT_RTL) $(FCS_RTL) tb_fragment_fcs_link.sv | $(BUILD)
+	$(IVERILOG) -g2012 -s tb_fragment_fcs_link -o $@ $^
+
+fragment-test: $(FRAGMENT_MATRIX) $(BUILD)/fragment-link.vvp
+	$(VVP) $(BUILD)/fragment-link.vvp
+
+fragment-lint:
+	$(VERILATOR) --lint-only -Wall --top-module fragment_lane_reassembler $(FRAGMENT_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module fragment_lane_reassembler -GLANES=1 -GFLOWS=1 \
+		-GWINDOW=1 -GIN_BYTES=1 -GOUT_BYTES=1 $(FRAGMENT_RTL)
+
+fragment-synth: | $(BUILD)
+	$(YOSYS) -Q -q -l $(BUILD)/fragment-synth.log -m slang -p 'read_slang --top fragment_lane_reassembler $(FRAGMENT_RTL); synth -top fragment_lane_reassembler -noabc; check -assert; stat'
+
+fragment-formal: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/fragment-proof fragment.sby
+
+$(BUILD)/fragment-wave.hex: $(FRAGMENT_MODELS) | $(BUILD)
+	$(PYTHON) -B fragment_reassembly_vectors.py $@ --cycles 0
+
+fragment-waveform: $(BUILD)/fragment-main.vvp $(BUILD)/fragment-wave.hex
+	$(VVP) $< +tape=$(BUILD)/fragment-wave.hex +wave=$(BUILD)/fragment-bond.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/fragment-bond.vcd docs/fragment-waveform.svg \
+		--start 9 --end 174 --title 'Fragment reassembly · Cross-lane fragments commit in sequence order' \
+		--signal '$(FRAGMENT_TB).s_valid=Offered fragments (mask)' \
+		--signal '$(FRAGMENT_TB).s_ready=Selected physical lane' \
+		--signal '$(FRAGMENT_TB).report_valid=Fragment verdicts (mask)' \
+		--signal '$(FRAGMENT_TB).report_status=Fragment status (packed)' \
+		--signal '$(FRAGMENT_TB).complete_contexts=Complete contexts (mask)' \
+		--signal '$(FRAGMENT_TB).expected_sequences=Next sequence (packed)' \
+		--signal '$(FRAGMENT_TB).drop_valid=Skip command' \
+		--signal '$(FRAGMENT_TB).d_valid=Skip receipt' \
+		--signal '$(FRAGMENT_TB).d_status=Skip outcome' \
+		--signal '$(FRAGMENT_TB).m_valid=Output valid' \
+		--signal '$(FRAGMENT_TB).m_ready=Output ready' \
+		--signal '$(FRAGMENT_TB).m_flow=Output flow' \
+		--signal '$(FRAGMENT_TB).m_sequence=Output sequence' \
+		--signal '$(FRAGMENT_TB).m_data=Output slice'

@@ -19,7 +19,9 @@ The [shared channel pool](docs/channel-pool.md) combines independent
 sources into one frame-atomic stream. It reserves capacity per flow,
 lends spare slots to bursts, and isolates malformed-frame recovery and
 verdict stalls. The guide includes a native cascade and two measured
-waveforms.
+waveforms. The [fragment reassembly stage](docs/fragment-reassembly.md)
+merges offset-addressed fragments from independent physical lanes into
+an ordered packet stream with one bounded context window per flow.
 
 ```mermaid
 flowchart LR

@@ -279,3 +279,58 @@ pool-waveform: $(BUILD)/pool-main.vvp
 		--signal '$(POOL_TB).abort_valid=Abort requested' --signal '$(POOL_TB).free_slots=Free slots' \
 		--signal '$(POOL_TB).report_valid=Verdict valid' --signal '$(POOL_TB).report_status=Verdict codes' \
 		--signal '$(POOL_TB).m_flow=Output flow' --signal '$(POOL_TB).transfer_out=Output handshake'
+
+FCS_RTL := fcs_packet_gearbox.sv $(SPLICE_RTL)
+FCS_TB := tb_fcs_packet_gearbox
+FCS_PROFILES := fcs-main fcs-odd fcs-byte
+.PHONY: fcs-test fcs-lint fcs-synth fcs-formal fcs-waveform $(FCS_PROFILES)
+
+test: fcs-test
+lint: fcs-lint
+synth: fcs-synth
+formal: fcs-formal
+waveform: fcs-waveform
+
+define fcs_case
+$(BUILD)/fcs-$(1).vvp: $(FCS_RTL) $(FCS_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(FCS_TB) -P$(FCS_TB).IN_BYTES=$(2) -P$(FCS_TB).OUT_BYTES=$(3) \
+		-P$(FCS_TB).MAX_FRAME=$(4) -P$(FCS_TB).MAX_PREFIX=$(5) -o $$@ $$^
+
+$(BUILD)/fcs-$(1)/commands.txt: fcs_vectors.py splice_vectors.py | $(BUILD)
+	$(PYTHON) -B fcs_vectors.py $(BUILD)/fcs-$(1) --in-width $(2) --out-width $(3) \
+		--capacity $(4) --prefix $(5) --seed $(6)
+
+fcs-$(1): $(BUILD)/fcs-$(1).vvp $(BUILD)/fcs-$(1)/commands.txt
+	$(VVP) $$< +vectors=$(BUILD)/fcs-$(1)
+endef
+
+$(eval $(call fcs_case,main,8,5,64,8,10651))
+$(eval $(call fcs_case,odd,3,7,31,3,10751))
+$(eval $(call fcs_case,byte,1,2,19,2,10914))
+
+fcs-test: $(FCS_PROFILES)
+
+fcs-lint:
+	$(VERILATOR) --lint-only -Wall --top-module fcs_packet_gearbox $(FCS_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module fcs_packet_gearbox -GIN_BYTES=1 -GOUT_BYTES=2 -GMAX_FRAME=5 -GMAX_PREFIX=1 $(FCS_RTL)
+
+fcs-synth: | $(BUILD)
+	$(YOSYS) -Q -q -l $(BUILD)/fcs-synth.log -m slang -p 'read_slang --top fcs_packet_gearbox $(FCS_RTL); synth -top fcs_packet_gearbox -noabc; check -assert; stat'
+
+fcs-formal: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/fcs-formal fcs.sby
+
+$(BUILD)/fcs-wave/commands.txt: fcs_vectors.py splice_vectors.py | $(BUILD)
+	$(PYTHON) -B fcs_vectors.py $(BUILD)/fcs-wave --frames 0
+
+fcs-waveform: $(BUILD)/fcs-main.vvp $(BUILD)/fcs-wave/commands.txt
+	$(VVP) $< +vectors=$(BUILD)/fcs-wave +wave=$(BUILD)/fcs.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/fcs.vcd docs/fcs-waveform.svg \
+		--start 80 --end 520 --title 'In-band FCS · A rejected frame drains, a verified frame waits for its verdict' \
+		--signal '$(FCS_TB).s_valid=Input valid' --signal '$(FCS_TB).s_last=Input last' \
+		--signal '$(FCS_TB).s_keep=Input byte mask' --signal '$(FCS_TB).report_valid=Verdict valid' \
+		--signal '$(FCS_TB).report_ready=Verdict ready' --signal '$(FCS_TB).report_tag=Verdict tag' \
+		--signal '$(FCS_TB).report_status=Verdict status' --signal '$(FCS_TB).dut.core.committed=Committed banks' \
+		--signal '$(FCS_TB).dut.core.approved=Approved banks' --signal '$(FCS_TB).m_valid=Edited output valid' \
+		--signal '$(FCS_TB).m_ready=Edited output ready' --signal '$(FCS_TB).m_tag=Edited output tag' \
+		--signal '$(FCS_TB).m_last=Edited output last' --signal '$(FCS_TB).m_data=Edited output bytes'

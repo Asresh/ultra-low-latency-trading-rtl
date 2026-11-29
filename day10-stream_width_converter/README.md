@@ -11,6 +11,9 @@ between independent clocks and acknowledges an ordered drain barrier
 after older output frames retire. The [packet splice path](docs/splice.md)
 normalizes unaligned first beats and strips, prefixes, patches or
 seals a packet as it changes width.
+The [in-band FCS companion](docs/fcs.md) checks and strips IEEE CRC-32
+or CRC-32C before those edits and waits for a successful verdict to
+transfer before releasing the frame.
 
 The [shared channel pool](docs/channel-pool.md) combines independent
 sources into one frame-atomic stream. It reserves capacity per flow,

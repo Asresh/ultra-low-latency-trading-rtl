@@ -330,3 +330,68 @@ waveform-ipv6: $(IPV6_BUILD)/tb.vvp $(IPV6_BUILD)/vectors.txt ../scripts/render_
 		--signal '$(IPV6_TB).reported=Accepted reports' \
 		--signal '$(IPV6_TB).payload_valid=Application valid' \
 		--signal '$(IPV6_TB).payload_last=Application last'
+
+DUAL_BUILD := $(BUILD)/dual
+DUAL_TOP := eth_dual_udp_ingress
+DUAL_RTL := $(shell cat rtl_dual.f)
+DUAL_NATIVE := tb_$(DUAL_TOP)
+DUAL_RULE_CASES := dual-rules-5 dual-rules-8
+.PHONY: test-dual lint-dual synth-dual formal-dual waveform-dual $(DUAL_RULE_CASES)
+test: test-dual
+lint: lint-dual
+synth: synth-dual
+
+$(DUAL_BUILD)/native.vvp: $(DUAL_NATIVE).sv $(DUAL_RTL) $(IPV6_HEADERS) rtl_dual.f
+	mkdir -p $(DUAL_BUILD)
+	$(IVERILOG) $(FLAGS) -s $(DUAL_NATIVE) -o $@ -f rtl_dual.f $<
+
+$(DUAL_BUILD)/macs.txt: dual_udp_vectors.py dual_flow_policy.py net_wire.py ipv6_rx_vectors.py
+	mkdir -p $(DUAL_BUILD)
+	$(PYTHON) -B $< $@
+
+$(DUAL_BUILD)/rules-%.vvp: tb_eth_ip_flow_rules.sv eth_ip_flow_rules.sv
+	mkdir -p $(DUAL_BUILD)
+	$(IVERILOG) $(FLAGS) -s tb_eth_ip_flow_rules -Ptb_eth_ip_flow_rules.ROWS=$* \
+		-Ptb_eth_ip_flow_rules.QUEUES=$(if $(filter 5,$*),7,8) -o $@ $^
+
+$(DUAL_RULE_CASES): dual-rules-%: $(DUAL_BUILD)/rules-%.vvp
+	$(PYTHON) -B dual_policy_cycles.py $(DUAL_BUILD)/rules-$*.txt --rows $* \
+		--queues $(if $(filter 5,$*),7,8) --seed $$((4177+$*))
+	$(VVP) $< +vectors=$(DUAL_BUILD)/rules-$*.txt
+
+test-dual: $(DUAL_RULE_CASES) $(DUAL_BUILD)/native.vvp $(DUAL_BUILD)/macs.txt
+	$(VVP) $(DUAL_BUILD)/native.vvp +vectors=$(DUAL_BUILD)/macs.txt
+
+lint-dual:
+	$(VERILATOR) --lint-only --Wall -I. --top-module $(DUAL_TOP) -f rtl_dual.f
+	$(VERILATOR) --lint-only --Wall --top-module eth_ip_flow_rules -GROWS=1 -GQUEUES=16 -GEPOCH_W=1 eth_ip_flow_rules.sv
+
+synth-dual:
+	mkdir -p $(DUAL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(DUAL_BUILD)/synth.log -p 'read_slang -I. --top $(DUAL_TOP) $(DUAL_RTL); synth -top $(DUAL_TOP) -noabc; check -assert; stat'
+
+formal-dual:
+	mkdir -p $(DUAL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(DUAL_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_DUAL_FLOW --top eth_ip_flow_rules -G ROWS=2 -G QUEUES=4 -G EPOCH_W=2 eth_ip_flow_rules.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+
+waveform-dual: $(DUAL_BUILD)/native.vvp $(DUAL_BUILD)/macs.txt ../scripts/render_vcd_waveform.py
+	$(VVP) $(DUAL_BUILD)/native.vvp +vectors=$(DUAL_BUILD)/macs.txt +wave=$(DUAL_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(DUAL_BUILD)/native.vcd dual-policy-epoch-waveform.svg \
+		--start 540 --end 1490 --title 'Day 04 · A held IPv4 report keeps its policy while IPv6 selects the next epoch' \
+		--signal '$(DUAL_NATIVE).commit_valid=Policy commit valid' \
+		--signal '$(DUAL_NATIVE).active_epoch=Active policy epoch' \
+		--signal '$(DUAL_NATIVE).info_epoch=Held report epoch' \
+		--signal '$(DUAL_NATIVE).info_ipv6=Selected report family' \
+		--signal '$(DUAL_NATIVE).info_queue=Selected queue' \
+		--signal '$(DUAL_NATIVE).info_valid=Report valid' \
+		--signal '$(DUAL_NATIVE).info_ready=Report ready' \
+		--signal '$(DUAL_NATIVE).payload_valid=Application payload valid'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(DUAL_BUILD)/native.vcd dual-policy-drop-waveform.svg \
+		--start 2380 --end 2980 --title 'Day 04 · A source-specific deny discards payload while the neighboring VLAN is admitted' \
+		--signal '$(DUAL_NATIVE).info_reason=Ingress disposition' \
+		--signal '$(DUAL_NATIVE).info_rule=Selected policy row' \
+		--signal '$(DUAL_NATIVE).info_queue=Selected queue' \
+		--signal '$(DUAL_NATIVE).info_valid=Report valid' \
+		--signal '$(DUAL_NATIVE).info_ready=Report ready' \
+		--signal '$(DUAL_NATIVE).denied_payload_drained=Denied payload consumed internally' \
+		--signal '$(DUAL_NATIVE).payload_valid=Application payload valid'

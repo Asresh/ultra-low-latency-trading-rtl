@@ -105,52 +105,52 @@ module tb_market_state_quote_engine #(
             end
 
             for (integer slot = 0; slot < SLOTS; slot++) begin
-                if (dut.bank_i[bank].instrument.book.live[slot] === 1'b1) begin
-                    amount = dut.bank_i[bank].instrument.book.entry_qty[slot];
-                    order_side = int'(dut.bank_i[bank].instrument.book.entry_side[slot]);
-                    order_level = int'(dut.bank_i[bank].instrument.book.entry_price[slot]);
+                if (dut.implementation.bank_i[bank].instrument.book.live[slot] === 1'b1) begin
+                    amount = dut.implementation.bank_i[bank].instrument.book.entry_qty[slot];
+                    order_side = int'(dut.implementation.bank_i[bank].instrument.book.entry_side[slot]);
+                    order_level = int'(dut.implementation.bank_i[bank].instrument.book.entry_price[slot]);
                     if ($isunknown(amount) || $isunknown(order_side) || $isunknown(order_level) ||
                         amount == '0 || order_level >= LEVELS || order_side < 0 || order_side > 1)
                         $fatal(1, "bank %0d slot %0d invalid live state", bank, slot);
                     live_slots++;
                     sums[order_side][order_level] += DEPTH_W'(amount);
                     counts[order_side][order_level]++;
-                end else if (dut.bank_i[bank].instrument.book.live[slot] !== 1'b0)
+                end else if (dut.implementation.bank_i[bank].instrument.book.live[slot] !== 1'b0)
                     $fatal(1, "bank %0d slot %0d lost occupancy", bank, slot);
             end
-            if (dut.bank_i[bank].instrument.book.live_count !== ID_W'(live_slots))
+            if (dut.implementation.bank_i[bank].instrument.book.live_count !== ID_W'(live_slots))
                 $fatal(1, "bank %0d live count mismatch at age %0d", bank, age_since_reset);
 
             for (integer side = 0; side < 2; side++) begin
                 for (integer level = 0; level < LEVELS; level++) begin
-                    if (dut.bank_i[bank].instrument.book.occupied[side][level] !== (counts[side][level] > 0))
+                    if (dut.implementation.bank_i[bank].instrument.book.occupied[side][level] !== (counts[side][level] > 0))
                         $fatal(1, "bank %0d side %0d level %0d occupancy mismatch", bank, side, level);
                     if (counts[side][level] > 0) begin
-                        if (dut.bank_i[bank].instrument.book.depth[side][level] !== sums[side][level] ||
-                            dut.bank_i[bank].instrument.book.count[side][level] !== ID_W'(counts[side][level]))
+                        if (dut.implementation.bank_i[bank].instrument.book.depth[side][level] !== sums[side][level] ||
+                            dut.implementation.bank_i[bank].instrument.book.count[side][level] !== ID_W'(counts[side][level]))
                             $fatal(1, "bank %0d side %0d level %0d aggregate mismatch", bank, side, level);
                         if (side == 0 || best[side] < 0)
                             best[side] = level;
                     end
                 end
             end
-            if (dut.bank_i[bank].bid_present !== (best[0] >= 0) ||
-                dut.bank_i[bank].ask_present !== (best[1] >= 0))
+            if (dut.implementation.bank_i[bank].bid_present !== (best[0] >= 0) ||
+                dut.implementation.bank_i[bank].ask_present !== (best[1] >= 0))
                 $fatal(1, "bank %0d BBO presents an empty side", bank);
             if (best[0] >= 0 &&
-                (dut.bank_i[bank].bid !== PRICE_W'(best[0]) ||
-                 dut.bank_i[bank].bid_qty !== sums[0][best[0]]))
+                (dut.implementation.bank_i[bank].bid !== PRICE_W'(best[0]) ||
+                 dut.implementation.bank_i[bank].bid_qty !== sums[0][best[0]]))
                 $fatal(1, "bank %0d bid selector mismatch", bank);
             if (best[1] >= 0 &&
-                (dut.bank_i[bank].ask !== PRICE_W'(best[1]) ||
-                 dut.bank_i[bank].ask_qty !== sums[1][best[1]]))
+                (dut.implementation.bank_i[bank].ask !== PRICE_W'(best[1]) ||
+                 dut.implementation.bank_i[bank].ask_qty !== sums[1][best[1]]))
                 $fatal(1, "bank %0d ask selector mismatch", bank);
             if (o_eligible[bank] &&
                 (best[0] < 0 || best[1] < 0 ||
-                 dut.bank_i[bank].quote_bid >= PRICE_W'(best[1]) ||
-                 dut.bank_i[bank].quote_ask <= PRICE_W'(best[0]) ||
-                 dut.bank_i[bank].quote_bid >= dut.bank_i[bank].quote_ask ||
-                 dut.bank_i[bank].sized_order == '0))
+                 dut.implementation.bank_i[bank].quote_bid >= PRICE_W'(best[1]) ||
+                 dut.implementation.bank_i[bank].quote_ask <= PRICE_W'(best[0]) ||
+                 dut.implementation.bank_i[bank].quote_bid >= dut.implementation.bank_i[bank].quote_ask ||
+                 dut.implementation.bank_i[bank].sized_order == '0))
                 $fatal(1, "bank %0d generated non-passive or crossed desired quote", bank);
         endtask
     end

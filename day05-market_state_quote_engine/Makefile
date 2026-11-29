@@ -39,7 +39,7 @@ regress: unit replay-demo order-bridge-test inventory-test
 	$(MAKE) differential PROFILE=edge SEED=20283 ITERATIONS=3500
 	$(MAKE) differential PROFILE=size_off SEED=88 ITERATIONS=2500
 
-$(BUILD)/$(PROFILE)/engine.vvp: $(RTL) $(TB).sv market_codes.svh rtl.f market_reference.py Makefile
+$(BUILD)/$(PROFILE)/engine.vvp: $(RTL) $(TB).sv market_codes.svh market_liquidity_fields.svh rtl.f market_reference.py Makefile
 	mkdir -p $(dir $@)
 	$(IVERILOG) -g2012 -Wall -s $(TB) $(PROFILE_FLAGS) -o $@ -f rtl.f $(TB).sv
 
@@ -55,7 +55,7 @@ $(BUILD)/units/quote_policy.vvp: passive_quote_policy.sv tb_passive_quote_policy
 	mkdir -p $(dir $@)
 	$(IVERILOG) -g2012 -Wall -s tb_passive_quote_policy -o $@ passive_quote_policy.sv tb_passive_quote_policy.sv
 
-$(BUILD)/units/mbo_book.vvp: market_best_price.sv market_mbo_book.sv tb_market_mbo_book.sv market_codes.svh
+$(BUILD)/units/mbo_book.vvp: market_best_price.sv market_mbo_book_core.sv market_mbo_book.sv tb_market_mbo_book.sv market_codes.svh market_liquidity_fields.svh
 	mkdir -p $(dir $@)
 	$(IVERILOG) -g2012 -Wall -s tb_market_mbo_book -o $@ $(filter %.sv,$^)
 
@@ -277,7 +277,7 @@ $(eval $(call queue_case,main,2,5,50488))
 $(eval $(call queue_case,solo,1,1,50302))
 $(eval $(call queue_case,wide,3,7,50620))
 
-$(BUILD)/queue-native.vvp: tb_market_queue_native.sv $(QUEUE_RTL) $(RTL) market_codes.svh rtl.f
+$(BUILD)/queue-native.vvp: tb_market_queue_native.sv $(QUEUE_RTL) $(RTL) market_codes.svh market_liquidity_fields.svh rtl.f
 	mkdir -p $(BUILD)
 	$(IVERILOG) -g2012 -I. -s tb_market_queue_native -o $@ -f rtl.f $(QUEUE_RTL) tb_market_queue_native.sv
 
@@ -306,3 +306,76 @@ queue-waveform: $(BUILD)/queue-main.vvp
 		--signal '$(QUEUE_TB).m_valid=Snapshot valid' --signal '$(QUEUE_TB).m_ready=Snapshot ready' \
 		--signal '$(QUEUE_TB).ahead_min=Known ahead' --signal '$(QUEUE_TB).ahead_max=Possible ahead' \
 		--signal '$(QUEUE_TB).trade_max=Executed ahead upper' --signal '$(QUEUE_TB).cancel_max=Canceled ahead upper'
+
+LIQUIDITY_RTL := market_refill_episode.sv market_liquidity_observer.sv
+LIQUIDITY_TB := tb_market_liquidity_native
+LIQUIDITY_HEADER := market_liquidity_fields.svh
+LIQUIDITY_PROFILES := main solo wide
+LIQUIDITY_TARGETS := $(addprefix liquidity-case-,$(LIQUIDITY_PROFILES))
+LIQUIDITY_SEED ?= 61577
+LIQUIDITY_EVENTS ?= 250
+
+.PHONY: liquidity-test $(LIQUIDITY_TARGETS) liquidity-lint liquidity-synth liquidity-formal liquidity-waveform
+
+test regress: liquidity-test
+lint: liquidity-lint
+synth: liquidity-synth
+formal: liquidity-formal
+waveform: liquidity-waveform
+
+$(BUILD)/liquidity/%.vvp: $(LIQUIDITY_TB).sv $(LIQUIDITY_RTL) $(RTL) $(LIQUIDITY_HEADER) \
+                           market_codes.svh rtl.f market_liquidity_verify.py
+	mkdir -p $(dir $@)
+	$(IVERILOG) -g2012 -I. -s $(LIQUIDITY_TB) \
+		$$($(PYTHON) -B market_liquidity_verify.py params --profile $*) \
+		-o $@ -f rtl.f $(LIQUIDITY_RTL) $<
+
+liquidity-test: $(LIQUIDITY_TARGETS)
+
+$(LIQUIDITY_TARGETS): liquidity-case-%: $(BUILD)/liquidity/%.vvp
+	$(PYTHON) -B market_liquidity_verify.py build $(BUILD)/liquidity/$*.txt --profile $* \
+		--seed $(LIQUIDITY_SEED) --events $(LIQUIDITY_EVENTS)
+	$(VVP) $< +vectors=$(BUILD)/liquidity/$*.txt
+
+liquidity-lint:
+	$(VERILATOR) --lint-only -Wall --top-module market_state_quote_engine_core -f rtl.f
+	$(VERILATOR) --lint-only -Wall --top-module market_liquidity_observer $(LIQUIDITY_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module market_liquidity_observer -GBANKS=1 -GLEVELS=1 -GSLOTS=1 \
+		-GWINDOW_TICKS=1 $(LIQUIDITY_RTL)
+
+liquidity-synth:
+	mkdir -p $(BUILD)/liquidity
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/liquidity/synth.log -p 'read_slang --top market_liquidity_observer $(LIQUIDITY_RTL); synth -top market_liquidity_observer -noabc; check -assert; stat'
+
+liquidity-formal:
+	mkdir -p $(BUILD)/liquidity
+	cd formal && $(SBY) -f --prefix "$(abspath $(BUILD)/liquidity/formal)" liquidity.sby
+
+liquidity-waveform: $(BUILD)/liquidity/main.vvp
+	$(PYTHON) -B market_liquidity_verify.py build $(BUILD)/liquidity/wave.txt --wave
+	$(VVP) $< +vectors=$(BUILD)/liquidity/wave.txt +wave=$(BUILD)/liquidity/wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/liquidity/wave.vcd liquidity-refill.svg \
+		--start 310 --end 457 --title 'Native execution, price moves and observed refill' \
+		--signal '$(LIQUIDITY_TB).s_op=Native Market Operation' \
+		--signal '$(LIQUIDITY_TB).o_feed_commit=Native Commit' \
+		--signal '$(LIQUIDITY_TB).second_leg_valid=Cross-price Destination Leg' \
+		--signal '$(LIQUIDITY_TB).timer=Observation Tick' \
+		--signal '$(LIQUIDITY_TB).q_price=Query Price Level' \
+		--signal '$(LIQUIDITY_TB).m_valid=Report Valid' \
+		--signal '$(LIQUIDITY_TB).report_reason=Episode Reason' \
+		--signal '$(LIQUIDITY_TB).report_executed=Executed Shares' \
+		--signal '$(LIQUIDITY_TB).report_fresh=Fresh Refill' \
+		--signal '$(LIQUIDITY_TB).report_moved=Move Refill' \
+		--signal '$(LIQUIDITY_TB).report_requeued=Same-price Requeue'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/liquidity/wave.vcd liquidity-fencing.svg \
+		--start 465 --end 665 --title 'Observer backpressure and independent book fencing' \
+		--signal '$(LIQUIDITY_TB).m_valid=Report Valid' \
+		--signal '$(LIQUIDITY_TB).m_ready=Report Ready' \
+		--signal '$(LIQUIDITY_TB).report_reason=Episode Reason' \
+		--signal '$(LIQUIDITY_TB).s_instrument=Native Instrument' \
+		--signal '$(LIQUIDITY_TB).o_feed_commit=Native Commit' \
+		--signal '$(LIQUIDITY_TB).o_live=Native Live Mask' \
+		--signal '$(LIQUIDITY_TB).fault=Injected Witness Fault' \
+		--signal '$(LIQUIDITY_TB).lost_witnesses=Lost Witnesses' \
+		--signal '$(LIQUIDITY_TB).synchronized_books=Observer Live Mask' \
+		--signal '$(LIQUIDITY_TB).report_status=Report Status'

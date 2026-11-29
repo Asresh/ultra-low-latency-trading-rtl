@@ -23,6 +23,11 @@ quantity ahead of a generation-qualified order and attributes queue
 movement to trades, cancellations, and replacements. It preserves
 bounds for unordered snapshots and includes a checked native MBO example.
 
+The optional [visible liquidity observer](liquidity-episodes.md) measures
+executions and displayed refill at each price using exact atomic level
+changes from the native book. It separates fresh additions, price moves
+and same-price requeue, with bounded episode timing and checked waveforms.
+
 The optional [shared self-match guard](self-match.md) compares order candidates
 against provisional and confirmed own orders across independent strategy
 adapters. It includes a measured waveform and a quote-bridge handoff example.

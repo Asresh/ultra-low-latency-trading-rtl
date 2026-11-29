@@ -1,0 +1,31 @@
+[tasks]
+episode_safety episode
+episode_cover episode
+observer_safety observer
+observer_cover observer
+
+[options]
+episode_safety: mode bmc
+episode_safety: depth 13
+episode_cover: mode cover
+episode_cover: depth 12
+observer_safety: mode bmc
+observer_safety: depth 12
+observer_cover: mode cover
+observer_cover: depth 13
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+episode: read_slang --formal --top market_refill_episode -D FORMAL_LIQUIDITY -G QTY_W=3 -G DEPTH_W=4 -G SEQ_W=4 -G VOLUME_W=3 -G WINDOW_TICKS=3 market_refill_episode.sv
+episode: prep -top market_refill_episode
+observer: read_slang --formal --top market_liquidity_observer -D FORMAL_LIQUIDITY -G BANKS=1 -G LEVELS=2 -G SLOTS=2 -G QTY_W=2 -G SEQ_W=3 -G EPOCH_W=2 -G GEN_W=2 -G RUN_W=2 -G TAG_W=2 -G VOLUME_W=2 -G WINDOW_TICKS=2 market_refill_episode.sv market_liquidity_observer.sv
+observer: prep -top market_liquidity_observer
+
+[files]
+../market_refill_episode.sv
+../market_liquidity_observer.sv
+../market_codes.svh
+../market_liquidity_fields.svh

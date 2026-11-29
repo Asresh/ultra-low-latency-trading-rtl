@@ -12,6 +12,12 @@ after older output frames retire. The [packet splice path](docs/splice.md)
 normalizes unaligned first beats and strips, prefixes, patches or
 seals a packet as it changes width.
 
+The [shared channel pool](docs/channel-pool.md) combines independent
+sources into one frame-atomic stream. It reserves capacity per flow,
+lends spare slots to bursts, and isolates malformed-frame recovery and
+verdict stalls. The guide includes a native cascade and two measured
+waveforms.
+
 ```mermaid
 flowchart LR
     A["Input beat<br/>data · keep · last · tag"] --> V["Check byte lanes<br/>remember first fault"]

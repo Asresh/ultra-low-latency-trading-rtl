@@ -218,3 +218,64 @@ splice-waveform: $(BUILD)/splice-main.vvp $(BUILD)/splice-main/commands.txt
 		--signal '$(SPLICE_TB).m_valid=Output beat valid' --signal '$(SPLICE_TB).m_ready=Output beat ready' \
 		--signal '$(SPLICE_TB).m_keep=Output byte lanes' --signal '$(SPLICE_TB).m_data=Edited data' \
 		--signal '$(SPLICE_TB).dut.crc_after=Internal CRC state'
+
+POOL_RTL := channel_packet_pool.sv
+POOL_TB := tb_channel_packet_pool
+POOL_PROFILES := pool-main pool-solo pool-wide pool-crowded
+.PHONY: pool-test pool-lint pool-synth pool-formal pool-waveform $(POOL_PROFILES)
+
+test: pool-test
+lint: pool-lint
+synth: pool-synth
+formal: pool-formal
+waveform: pool-waveform
+
+define pool_case
+$(BUILD)/pool-$(1).vvp: $(POOL_RTL) $(POOL_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(POOL_TB) -P$(POOL_TB).FLOWS=$(2) -P$(POOL_TB).SLOTS=$(3) \
+		-P$(POOL_TB).IN_BYTES=$(4) -P$(POOL_TB).OUT_BYTES=$(5) -P$(POOL_TB).MAX_FRAME=$(6) -o $$@ $$^
+
+pool-$(1): $(BUILD)/pool-$(1).vvp
+	$(PYTHON) -B channel_pool_vectors.py $(BUILD)/pool-$(1).txt --flows $(2) --slots $(3) \
+		--in-width $(4) --out-width $(5) --capacity $(6) --seed $(7) $(8)
+	$(VVP) $$< +vectors=$(BUILD)/pool-$(1).txt $(9)
+endef
+
+$(eval $(call pool_case,main,3,5,3,4,24,10575))
+$(eval $(call pool_case,solo,1,1,1,2,7,10369))
+$(eval $(call pool_case,wide,4,6,8,5,31,10746,--saturation,+saturation))
+$(eval $(call pool_case,crowded,4,2,5,3,9,10342))
+
+$(BUILD)/pool-link.vvp: tb_channel_pool_link.sv $(POOL_RTL) packet_gearbox.sv | $(BUILD)
+	$(IVERILOG) -g2012 -s tb_channel_pool_link -o $@ $^
+
+pool-test: $(POOL_PROFILES) $(BUILD)/pool-link.vvp
+	$(VVP) $(BUILD)/pool-link.vvp
+
+pool-lint:
+	$(VERILATOR) --lint-only -Wall --top-module channel_packet_pool $(POOL_RTL)
+	$(VERILATOR) --lint-only -Wall --top-module channel_packet_pool -GFLOWS=1 -GSLOTS=1 -GIN_BYTES=1 -GOUT_BYTES=2 $(POOL_RTL)
+
+pool-synth: | $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/pool-synth.log -p 'read_slang --top channel_packet_pool $(POOL_RTL); synth -top channel_packet_pool -noabc; check -assert; stat'
+
+pool-formal: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/pool-formal pool.sby
+
+pool-waveform: $(BUILD)/pool-main.vvp
+	$(PYTHON) -B channel_pool_vectors.py $(BUILD)/pool-wave.txt --cycles 0
+	$(VVP) $< +vectors=$(BUILD)/pool-wave.txt +wave=$(BUILD)/pool-wave.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/pool-wave.vcd docs/pool-waveform.svg \
+		--start 16 --end 114 --title 'Shared frame pool preserves reserved capacity under a held packet' \
+		--signal '$(POOL_TB).clk=Clock' --signal '$(POOL_TB).s_valid=Ingress offers' \
+		--signal '$(POOL_TB).input_fire=Selected ingress' --signal '$(POOL_TB).free_slots=Free slots' \
+		--signal '$(POOL_TB).m_valid=Packet output valid' --signal '$(POOL_TB).m_ready=Packet output ready' \
+		--signal '$(POOL_TB).m_flow=Output flow' --signal '$(POOL_TB).m_tag=Output frame tag' \
+		--signal '$(POOL_TB).m_first=Output first' --signal '$(POOL_TB).m_last=Output last'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/pool-wave.vcd docs/pool-recovery.svg \
+		--start 106 --end 227 --title 'Malformed packet releases its slot before drain and other flows continue' \
+		--signal '$(POOL_TB).clk=Clock' --signal '$(POOL_TB).s_valid=Ingress offers' \
+		--signal '$(POOL_TB).s_last=Input final masks' --signal '$(POOL_TB).released=Capture released' \
+		--signal '$(POOL_TB).abort_valid=Abort requested' --signal '$(POOL_TB).free_slots=Free slots' \
+		--signal '$(POOL_TB).report_valid=Verdict valid' --signal '$(POOL_TB).report_status=Verdict codes' \
+		--signal '$(POOL_TB).m_flow=Output flow' --signal '$(POOL_TB).transfer_out=Output handshake'

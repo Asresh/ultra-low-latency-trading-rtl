@@ -384,3 +384,63 @@ position-waveform: $(POSITION_BUILD)/main.vvp $(POSITION_BUILD)/linked.vvp
 		--signal '$(POSITION_TB).m_status=Accounting Status' \
 		--signal '$(POSITION_TB).m_native_status=Native Status' \
 		--signal '$(POSITION_TB).held_basis=Exact Raw Basis'
+
+CASH_NET := cash_net_settlement
+CASH_NET_TB := tb_cash_net_settlement
+CASH_NET_CASES := cash-net-main cash-net-small cash-net-odd
+CASH_NET_SEED ?= 14807
+CASH_NET_GROUPS ?= 105
+
+.PHONY: test-cash-net lint-cash-net synth-cash-net formal-cash-net cash-net-waveform $(CASH_NET_CASES)
+test: test-cash-net
+lint: lint-cash-net
+synth: synth-cash-net
+formal: formal-cash-net
+waveform: cash-net-waveform
+
+test-cash-net: $(CASH_NET_CASES) $(BUILD)/cash-net-link.vvp
+	$(VVP) $(BUILD)/cash-net-link.vvp
+
+define cash_net_case
+$(BUILD)/cash-net-$(1).vvp: $(CASH_NET).sv $(CASH_NET_TB).sv | $(BUILD)
+	$(IVERILOG) -g2012 -s $(CASH_NET_TB) -P$(CASH_NET_TB).ACCOUNTS=$(2) \
+		-P$(CASH_NET_TB).CURRENCIES=$(3) -P$(CASH_NET_TB).MAX_ROWS=$(4) -o $$@ $$^
+
+cash-net-$(1): $(BUILD)/cash-net-$(1).vvp
+	$(PYTHON) -B cash_net_vectors.py $(BUILD)/cash-net-$(1).hex --accounts $(2) --currencies $(3) \
+		--rows $(4) --seed $(CASH_NET_SEED) --groups $(CASH_NET_GROUPS)
+	$(VVP) $$< +vectors=$(BUILD)/cash-net-$(1).hex
+endef
+
+$(eval $(call cash_net_case,main,5,3,7))
+$(eval $(call cash_net_case,small,2,1,2))
+$(eval $(call cash_net_case,odd,3,2,5))
+
+$(BUILD)/cash-net-link.vvp: fx_cash_converter.sv $(CASH_NET).sv tb_fx_cash_net_link.sv | $(BUILD)
+	$(IVERILOG) -g2012 -s tb_fx_cash_net_link -o $@ $^
+
+lint-cash-net:
+	$(VERILATOR) --lint-only -Wall --top-module $(CASH_NET) $(CASH_NET).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(CASH_NET) -GACCOUNTS=1 -GCURRENCIES=1 -GMAX_ROWS=1 $(CASH_NET).sv
+
+synth-cash-net: | $(BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BUILD)/cash-net-synth.log -p 'read_slang --top $(CASH_NET) $(CASH_NET).sv; synth -top $(CASH_NET) -noabc; check -assert; stat'
+
+formal-cash-net: | $(BUILD)
+	cd formal && $(SBY) -f --prefix ../$(BUILD)/cash-net-proof cash_net.sby
+
+cash-net-waveform: $(BUILD)/cash-net-link.vvp
+	$(VVP) $< +wave=$(BUILD)/cash-net-link.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/cash-net-link.vcd cash-net-waveform.svg \
+		--start 90 --end 334 --title 'Signed FX observations produce an atomic multi-party payment plan' \
+		--signal 'tb_fx_cash_net_link.clk=Clock' \
+		--signal 'tb_fx_cash_net_link.fx_reply=FX result valid' \
+		--signal 'tb_fx_cash_net_link.fx_status=FX verdict' \
+		--signal 'tb_fx_cash_net_link.take_fx=FX result transfer' \
+		--signal 'tb_fx_cash_net_link.plan_valid=Provisional payment' \
+		--signal 'tb_fx_cash_net_link.plan_ready=Payment plan ready' \
+		--signal 'tb_fx_cash_net_link.plan_amount=Payment amount' \
+		--signal 'tb_fx_cash_net_link.plan_last=Last plan row' \
+		--signal 'tb_fx_cash_net_link.decision_valid=Commit decision' \
+		--signal 'tb_fx_cash_net_link.done_valid=Terminal receipt' \
+		--signal 'tb_fx_cash_net_link.query_next_sequence=Published cursor'

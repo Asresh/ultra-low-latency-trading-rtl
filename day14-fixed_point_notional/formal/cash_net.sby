@@ -1,0 +1,24 @@
+[tasks]
+safety
+examples
+
+[options]
+safety: mode bmc
+safety: depth 17
+examples: mode cover
+examples: depth 17
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --formal -D FORMAL_CASH_NET --top cash_net_settlement -G ACCOUNTS=2 -G CURRENCIES=2 -G MAX_ROWS=2 -G AMOUNT_W=2 -G BALANCE_W=3 -G EPOCH_W=2 -G BATCH_W=2 cash_net_settlement.sv
+prep -top cash_net_settlement
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../cash_net_settlement.sv

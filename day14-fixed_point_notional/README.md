@@ -38,6 +38,11 @@ The [average-cost position ledger](position-basis.md) associates native notional
 receipts with exact raw trades, preserves fractional basis through reductions,
 and reports signed realized P&L, mark-to-market and restorable state.
 
+The [multi-party cash netter](cash-netting.md) consolidates signed outgoing
+and incoming obligations in one currency, proposes deterministic payments,
+and publishes the entire batch under a generation and sequence check. The
+guide demonstrates a real RTL connection to the FX converter.
+
 ## Worked example
 
 With eight fractional bits, raw price 3,200 represents 12.5 units. Buying two gives gross 25. A fee of 400 basis points gives fee 1, so the buy debit is 26. The same inputs on the sell side give proceeds of 24. A buy limit of 26 passes and 25 fails. A sell limit of 24 passes and 25 fails.

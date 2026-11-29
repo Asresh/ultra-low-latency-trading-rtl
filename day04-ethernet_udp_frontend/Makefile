@@ -220,3 +220,57 @@ waveform-gate: $(BUILD)/gate-main.vvp $(BUILD)/gate-main.hex
 		--signal '$(GATE_TB).s_valid=Input offers' --signal '$(GATE_TB).m_valid=MAC valid' \
 		--signal '$(GATE_TB).m_ready=MAC ready' --signal '$(GATE_TB).m_lane=MAC owner' \
 		--signal '$(GATE_TB).overrun=Late finish lane'
+
+INGRESS_RTL := $(shell cat rtl_ingress.f)
+INGRESS_BUILD := $(BUILD)/ingress
+INGRESS_TB := tb_eth_queued_routed
+.PHONY: test-ingress lint-ingress synth-ingress formal-ingress waveform-ingress
+test: test-ingress
+lint: lint-ingress
+synth: synth-ingress
+waveform: waveform-ingress
+
+$(INGRESS_BUILD)/native.vvp: $(INGRESS_TB).sv $(RTL) $(INGRESS_RTL) $(HEADERS) rtl.f rtl_ingress.f
+	mkdir -p $(INGRESS_BUILD)
+	$(IVERILOG) $(FLAGS) -s $(INGRESS_TB) -o $@ -f rtl.f -f rtl_ingress.f $<
+
+test-ingress: $(INGRESS_BUILD)/native.vvp
+	$(PYTHON) -B queued_routed_fixture.py generate $(INGRESS_BUILD)/native
+	$(VVP) $< +vectors=$(INGRESS_BUILD)/native
+	$(PYTHON) -B queued_routed_fixture.py check $(INGRESS_BUILD)/native
+	$(PYTHON) -B verify_ingress_cycles.py --build $(INGRESS_BUILD)/cycles --iverilog "$(IVERILOG)" --vvp "$(VVP)"
+
+lint-ingress:
+	$(VERILATOR) --lint-only --Wall -I. --top-module eth_queued_routed_frontend -f rtl.f -f rtl_ingress.f
+	$(VERILATOR) --lint-only --Wall -I. --top-module eth_ingress_queues -GCLASSES=1 -GDEPTH=1 -GMAX_PAYLOAD=9 -GTOKEN_W=5 -GCOUNTER_W=5 -f rtl_ingress.f
+
+synth-ingress:
+	mkdir -p $(INGRESS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(INGRESS_BUILD)/queued-synth.log -p 'read_slang -I. --top eth_queued_routed_frontend -G CLASSES=3 -G CLASS_DEPTH=2 -G MAX_FRAME=256 -G MAX_PAYLOAD=96 -G ROUTE_ROWS=3 $(RTL) $(INGRESS_RTL); synth -top eth_queued_routed_frontend -noabc; check -assert; stat'
+
+formal-ingress:
+	mkdir -p $(INGRESS_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(INGRESS_BUILD)/formal.log -p 'read_slang -I. --formal -D FORMAL_INGRESS_QUEUES --top eth_ingress_queues -G CLASSES=2 -G DEPTH=1 -G MAX_PAYLOAD=9 -G TOKEN_W=5 -G COUNTER_W=6 eth_ingress_class_fifo.sv eth_ingress_queues.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 12 -set-assumes -prove-asserts -verify'
+
+waveform-ingress: $(INGRESS_BUILD)/native.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B queued_routed_fixture.py generate $(INGRESS_BUILD)/wave
+	$(VVP) $< +vectors=$(INGRESS_BUILD)/wave +waves=$(INGRESS_BUILD)/wave/receive.vcd
+	$(PYTHON) -B queued_routed_fixture.py check $(INGRESS_BUILD)/wave
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(INGRESS_BUILD)/wave/receive.vcd ingress-classes-waveform.svg \
+		--start 550 --end 1900 --title 'Day 04 · Bulk overflow leaves a peer UDP class available' \
+		--signal '$(INGRESS_TB).admission_event=Whole-frame disposition' \
+		--signal '$(INGRESS_TB).observed_id=Completed IPv4 ID' \
+		--signal '$(INGRESS_TB).admission_result=Admission result' \
+		--signal '$(INGRESS_TB).bulk_occupancy=Bulk occupancy' \
+		--signal '$(INGRESS_TB).rx_info_ready=Class metadata ready' \
+		--signal '$(INGRESS_TB).rx_info_valid=Class metadata valid' \
+		--signal '$(INGRESS_TB).rx_payload_valid=Class payload valid'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(INGRESS_BUILD)/wave/receive.vcd ingress-meter-waveform.svg \
+		--start 1740 --end 3250 --title 'Day 04 · Packet and byte credits meter validated UDP frames' \
+		--signal '$(INGRESS_TB).admission_event=Whole-frame disposition' \
+		--signal '$(INGRESS_TB).observed_id=Completed IPv4 ID' \
+		--signal '$(INGRESS_TB).admission_result=Admission result' \
+		--signal '$(INGRESS_TB).packet_credits=Packet credits' \
+		--signal '$(INGRESS_TB).byte_credits=Byte credits' \
+		--signal '$(INGRESS_TB).meter_tick=Refill tick' \
+		--signal '$(INGRESS_TB).rx_payload_valid=Class payload valid'

@@ -234,3 +234,65 @@ waveform-vector-scheduler: $(BUILD)/selector-main.vvp $(BUILD)/selector-wave.hex
 		--signal '$(VECTOR_SCHEDULER_TB).a_valid=Return verdict valid' \
 		--signal '$(VECTOR_SCHEDULER_TB).a_status=Return status (when valid)' \
 		--signal '$(VECTOR_SCHEDULER_TB).used_port_bytes=Owned port bytes'
+
+FAILOVER_RTL := vector_lease_failover.sv $(VECTOR_SCHEDULER_RTL)
+FAILOVER_TB := tb_vector_lease_failover
+FAILOVER_MODELS := vector_failover_vectors.py vector_failover_model.py $(VECTOR_SCHEDULER_MODEL)
+.PHONY: test-failover lint-failover synth-failover formal-failover waveform-failover
+test: test-failover
+lint: lint-failover
+synth: synth-failover
+formal: formal-failover
+waveform: waveform-failover
+
+define failover_case
+$(BUILD)/failover-$(1).vvp: $(FAILOVER_RTL) $(FAILOVER_TB).sv
+	mkdir -p $(BUILD)
+	$(IVERILOG) -g2012 -s $(FAILOVER_TB) -P$(FAILOVER_TB).LANES=$(2) -P$(FAILOVER_TB).PATHS=$(3) \
+		-P$(FAILOVER_TB).DEPTH=$(4) -P$(FAILOVER_TB).SLOTS=$(5) -o $$@ $$^
+
+$(BUILD)/failover-$(1).hex: $(FAILOVER_MODELS)
+	mkdir -p $(BUILD)
+	$(PYTHON) -B vector_failover_vectors.py $$@ --lanes $(2) --paths $(3) --depth $(4) --slots $(5) --seed $(6)
+
+.PHONY: failover-$(1)
+failover-$(1): $(BUILD)/failover-$(1).vvp $(BUILD)/failover-$(1).hex
+	$(VVP) $$< +tape=$(BUILD)/failover-$(1).hex
+endef
+
+$(eval $(call failover_case,main,3,2,3,5,16131))
+$(eval $(call failover_case,small,2,2,1,3,16761))
+$(eval $(call failover_case,wide,5,3,4,7,19351))
+
+test-failover: failover-main failover-small failover-wide
+
+lint-failover:
+	$(VERILATOR) --lint-only -Wall --top-module vector_lease_failover vector_lease_failover.sv
+	$(VERILATOR) --lint-only -Wall --top-module vector_lease_failover -GLANES=1 -GPATHS=1 -GSLOTS=1 vector_lease_failover.sv
+
+synth-failover:
+	mkdir -p $(BUILD)
+	$(YOSYS) -Q -q -m slang -l $(BUILD)/failover-synth.log -p 'read_slang --top vector_lease_failover vector_lease_failover.sv; synth -top vector_lease_failover -noabc; check -assert; stat'
+
+formal-failover:
+	$(SBY) -f --prefix $(BUILD)/failover-proof vector_failover.sby
+
+$(BUILD)/failover-wave.hex: $(FAILOVER_MODELS)
+	mkdir -p $(BUILD)
+	$(PYTHON) -B vector_failover_vectors.py $@ --cycles 0
+
+waveform-failover: $(BUILD)/failover-main.vvp $(BUILD)/failover-wave.hex
+	$(VVP) $< +tape=$(BUILD)/failover-wave.hex +wave=$(BUILD)/vector-failover.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BUILD)/vector-failover.vcd vector-failover-waveform.svg \
+		--start 16 --end 113 --title 'Lease migration · Held order finishes on the old path while the next order moves' \
+		--signal '$(FAILOVER_TB).m_ready=Adapter ready (mask)' \
+		--signal '$(FAILOVER_TB).m_valid=Adapter valid (mask)' \
+		--signal '$(FAILOVER_TB).m_tags=Adapter tags (packed)' \
+		--signal '$(FAILOVER_TB).m_epochs=Offer epochs (packed)' \
+		--signal '$(FAILOVER_TB).held_paths=Locked paths (mask)' \
+		--signal '$(FAILOVER_TB).route_epochs=Lane epochs (packed)' \
+		--signal '$(FAILOVER_TB).queued_counts=Staged orders (packed)' \
+		--signal '$(FAILOVER_TB).nr_valid=Forwarded return' \
+		--signal '$(FAILOVER_TB).a_valid=Return receipt' \
+		--signal '$(FAILOVER_TB).a_status=Return status' \
+		--signal '$(FAILOVER_TB).used_b=Bytes owned by ledger'

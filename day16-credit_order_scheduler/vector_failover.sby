@@ -1,0 +1,23 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 12
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top vector_lease_failover -D FORMAL_FAILOVER -G LANES=2 -G PATHS=2 -G SLOTS=2 -G DESC_W=2 -G BYTE_W=2 -G GEN_W=2 -G RUN_W=2 -G DATA_W=2 -G EPOCH_W=2 -G RESET_PATHS=4 vector_lease_failover.sv
+prep -top vector_lease_failover
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+vector_lease_failover.sv

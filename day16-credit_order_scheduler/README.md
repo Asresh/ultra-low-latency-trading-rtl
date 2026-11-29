@@ -16,6 +16,9 @@ The [work-weighted vector scheduler](vector-scheduler.md) adds a FIFO
 per class and books payable heads through that ledger. It keeps
 constrained lanes in order while other lanes can use available
 descriptors and buffer bytes.
+The [epoch-fenced failover stage](vector-failover.md) can move staged
+orders to a replacement adapter while preserving the offered path and
+return authority of earlier orders.
 
 ## Where it fits
 

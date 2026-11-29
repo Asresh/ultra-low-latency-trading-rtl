@@ -149,7 +149,7 @@ module multicast_repair_journal #(
         .report_valid(ingress_report_valid),.report_ready(ingress_report_ready),
         .report_status(ingress_status),.report_tag(ingress_tag),.report_sequence(ingress_sequence),
         .epoch(journal_epoch),.next_sequence(journal_next),.earliest_sequence(journal_earliest),
-        .retained_packets(),.resident_slots(),.exhausted(),.delivered_packets(),.gap_events(),.lost_packets()
+        .retained_packets(),.resident_slots(),.exhausted(),.delivered_packets(),.gap_events(),.lost_packets(),.pause_ports({ALL_PORTS{1'b0}})
     );
 
     multicast_repair_coordinator #(

@@ -15,6 +15,10 @@ cursor. Only the requesting sessions receive packet or miss records.
 The guide includes two checked timing traces and the live-port
 composition contract.
 
+The [atomic membership journal](membership-recovery.md) drains the
+named ports, publishes their new bindings together, and can checkpoint
+acknowledged cursors for recovery with a sealed retained journal.
+
 ## Where it fits
 
 An FPGA market-data path can classify an incoming packet and send a copy of the

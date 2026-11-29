@@ -1,0 +1,26 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 15
+
+[engines]
+smtbmc boolector
+
+[script]
+plugin -i slang
+read_slang --top multicast_membership_journal -D FORMAL_MEMBERSHIP -G PORTS=2 -G RETAIN=2 -G MAX_BEATS=2 -G DATA_BYTES=1 -G SEQUENCE_W=4 -G EPOCH_W=2 -G VERSION_W=2 -G TAG_W=2 multicast_replay_buffer.sv multicast_membership_control.sv multicast_membership_journal.sv
+prep -top multicast_membership_journal
+memory_map
+setundef -undriven -anyseq
+opt
+check -assert
+
+[files]
+../fanout_status.svh
+../multicast_replay_buffer.sv
+../multicast_membership_control.sv
+../multicast_membership_journal.sv

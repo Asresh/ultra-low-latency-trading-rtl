@@ -174,3 +174,82 @@ waveform-repair: build/repair-main.vvp
 		--signal '$(REPAIR_TB).private_seek=Private seek' --signal '$(REPAIR_TB).private_gap=Journal gap' \
 		--signal '$(REPAIR_TB).m_valid=Repair offers' --signal '$(REPAIR_TB).m_applicable=Current recipients' \
 		--signal '$(REPAIR_TB).repair_code=Peer zero status' --signal '$(REPAIR_TB).repair_resume=Reported resume'
+
+MEMBERSHIP_RTL := $(shell cat rtl_membership.f)
+MEMBERSHIP_TB := tb_multicast_membership
+MEMBERSHIP_MODELS := membership_vectors.py membership_model.py membership_checkpoint.py replay_checkpoint.py replay_model.py repair_model.py
+MEMBERSHIP_PROFILES := membership-main membership-solo membership-wide
+.PHONY: test-membership lint-membership synth-membership formal-membership waveform-membership $(MEMBERSHIP_PROFILES)
+
+test: test-membership
+lint: lint-membership
+synth: synth-membership
+formal: formal-membership
+waveform: waveform-membership
+
+define membership_case
+build/membership-$(1).vvp: $(MEMBERSHIP_RTL) $(MEMBERSHIP_TB).sv rtl_membership.f fanout_status.svh
+	mkdir -p build
+	$(IVERILOG) -g2012 -s $(MEMBERSHIP_TB) -P$(MEMBERSHIP_TB).PORTS=$(2) \
+		-P$(MEMBERSHIP_TB).RETAIN=$(3) -o $$@ -f rtl_membership.f $(MEMBERSHIP_TB).sv
+
+build/membership-$(1).hex: $(MEMBERSHIP_MODELS)
+	mkdir -p build
+	$(PYTHON) -B membership_vectors.py $$@ --ports $(2) --retain $(3) --seed $(4)
+
+membership-$(1): build/membership-$(1).vvp build/membership-$(1).hex
+	$(VVP) $$< +tape=build/membership-$(1).hex
+endef
+
+$(eval $(call membership_case,main,3,4,15178))
+$(eval $(call membership_case,solo,1,2,15181))
+$(eval $(call membership_case,wide,5,5,15373))
+
+build/membership-fault.vvp: multicast_membership_control.sv tb_membership_backend_fault.sv
+	mkdir -p build
+	$(IVERILOG) -g2012 -s tb_membership_backend_fault -o $@ $^
+
+test-membership: $(MEMBERSHIP_PROFILES) build/membership-fault.vvp
+	$(VVP) build/membership-fault.vvp
+	$(PYTHON) -B -m unittest -v test_membership_checkpoint
+
+lint-membership:
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY --top-module multicast_membership_journal -f rtl_membership.f
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY --top-module multicast_membership_journal \
+		-GPORTS=1 -GRETAIN=1 -GMAX_BEATS=1 -GDATA_BYTES=1 -f rtl_membership.f
+
+synth-membership:
+	mkdir -p build
+	$(YOSYS) -Q -q -T -m slang -l build/membership-synth.log -p 'read_slang --top multicast_membership_journal $(MEMBERSHIP_RTL); synth -top multicast_membership_journal -noabc; check -assert; stat'
+
+formal-membership:
+	mkdir -p build
+	cd formal && $(SBY) -f --prefix ../build/membership-proof membership.sby
+
+build/membership-wave.hex: $(MEMBERSHIP_MODELS)
+	mkdir -p build
+	$(PYTHON) -B membership_vectors.py $@ --cycles 0
+
+waveform-membership: build/membership-main.vvp build/membership-wave.hex
+	$(VVP) $< +tape=build/membership-wave.hex +wave=build/membership.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/membership.vcd docs/membership-waveform.svg \
+		--start 50 --end 162 --title 'Membership change drains selected ports before publishing their new version' \
+		--signal '$(MEMBERSHIP_TB).c_valid=Membership command' \
+		--signal '$(MEMBERSHIP_TB).pause_ports=Fenced ports (mask)' \
+		--signal '$(MEMBERSHIP_TB).m_valid=Available outputs (mask)' \
+		--signal '$(MEMBERSHIP_TB).m_ready=Output ready (mask)' \
+		--signal '$(MEMBERSHIP_TB).m_last=Output last (mask)' \
+		--signal '$(MEMBERSHIP_TB).m_sequence=Output sequence (packed)' \
+		--signal '$(MEMBERSHIP_TB).members=Committed members (mask)' \
+		--signal '$(MEMBERSHIP_TB).port_versions=Port versions (packed)' \
+		--signal '$(MEMBERSHIP_TB).result_cutover=New live start'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/membership.vcd docs/membership-restore.svg \
+		--start 320 --end 433 --title 'Retained journal and acknowledged cursors restore under a fresh epoch' \
+		--signal '$(MEMBERSHIP_TB).snapshot_valid=Checkpoint valid' \
+		--signal '$(MEMBERSHIP_TB).snapshot_ready=Checkpoint ready' \
+		--signal '$(MEMBERSHIP_TB).snapshot_cursors=Saved cursors (packed)' \
+		--signal '$(MEMBERSHIP_TB).journal_epoch=Journal epoch' \
+		--signal '$(MEMBERSHIP_TB).journal_next=Journal next' \
+		--signal '$(MEMBERSHIP_TB).members=Committed members (mask)' \
+		--signal '$(MEMBERSHIP_TB).m_valid=Available outputs (mask)' \
+		--signal '$(MEMBERSHIP_TB).m_sequence=Output sequence (packed)'

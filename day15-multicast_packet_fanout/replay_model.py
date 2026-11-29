@@ -108,6 +108,7 @@ class Input:
     ready: int = 0
     report_ready: bool = True
     cfg_report_ready: bool = True
+    pause_ports: int = 0
 
     def words(self):
         cfg = self.config or Configuration(0,0,0)
@@ -321,9 +322,9 @@ class ReplayJournal:
                     lane.consume(event,self.g.limit)
                     if port == self.one_shot_port and event.last:
                         lane.enabled = False
-            elif lane.enabled and lane.desired < self.earliest:
+            elif lane.enabled and not (request.pause_ports >> port & 1) and lane.desired < self.earliest:
                 lane.active = Gap(lane.desired,self.earliest)
-            elif lane.enabled and lane.desired < self.next_sequence:
+            elif lane.enabled and not (request.pause_ports >> port & 1) and lane.desired < self.next_sequence:
                 lane.active = self.packets[lane.desired-self.earliest]
         if request.report_ready:
             self.report = None

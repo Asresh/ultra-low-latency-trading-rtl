@@ -192,7 +192,7 @@ $(eval $(call cohort_case,main,3,5,32,95527))
 $(eval $(call cohort_case,solo,1,1,16,69515))
 $(eval $(call cohort_case,wide,4,7,64,58032))
 
-$(BUILD)/cohort-link.vvp: tb_replay_cohort_link.sv $(COHORT_RTL) banked_stream_replayer.sv timestamped_stream_replayer.sv replay_event_store.sv replay_codes.svh | $(BUILD)
+$(BUILD)/cohort-link.vvp: tb_replay_cohort_link.sv $(COHORT_RTL) banked_stream_replayer.sv timestamped_stream_replayer.sv rational_stream_replayer.sv replay_rational_clock.sv replay_event_store.sv replay_codes.svh | $(BUILD)
 	$(IVERILOG) -g2012 -I. -s tb_replay_cohort_link -o $@ $(filter %.sv,$^)
 
 test-cohort: cohort-main cohort-solo cohort-wide $(BUILD)/cohort-link.vvp
@@ -216,3 +216,63 @@ waveform-cohort: $(BUILD)/cohort-main.vvp $(BUILD)/cohort-main.hex
 		--signal '$(COHORT_TB).m_valid=Lane offers' --signal '$(COHORT_TB).m_ready=Lane ready' \
 		--signal '$(COHORT_TB).m_last=Final beats' --signal '$(COHORT_TB).done_valid=Experiment receipt' \
 		--signal '$(COHORT_TB).done_late=Per-lane late transfers'
+
+RATIONAL_BUILD := $(BUILD)/rational
+RATIONAL_TOP := rational_stream_replayer
+RATIONAL_TB := tb_$(RATIONAL_TOP)
+RATIONAL_RTL := replay_event_store.sv replay_rational_clock.sv rational_stream_replayer.sv
+RATIONAL_GEOMETRIES := 1 4 11
+RATIONAL_CASES := $(addprefix rational-,$(RATIONAL_GEOMETRIES))
+.PHONY: test-rational lint-rational synth-rational formal-rational waveform-rational $(RATIONAL_CASES)
+test: test-rational
+lint: lint-rational
+synth: synth-rational
+formal: formal-rational
+waveform: waveform-rational
+
+$(RATIONAL_BUILD)/depth-%.vvp: $(RATIONAL_TB).sv $(RATIONAL_RTL) replay_codes.svh
+	mkdir -p $(RATIONAL_BUILD)
+	$(IVERILOG) -g2012 -I. -s $(RATIONAL_TB) -P$(RATIONAL_TB).DEPTH=$* -o $@ $(RATIONAL_RTL) $<
+
+$(RATIONAL_CASES): rational-%: $(RATIONAL_BUILD)/depth-%.vvp
+	$(PYTHON) -B replay_rational_vectors.py $(RATIONAL_BUILD)/depth-$*.txt --depth $* --seed $$((13045+$*))
+	$(VVP) $< +vectors=$(RATIONAL_BUILD)/depth-$*.txt
+
+test-rational: $(RATIONAL_CASES)
+	$(PYTHON) -B -m unittest test_replay_rate_plan
+
+lint-rational:
+	$(VERILATOR) --lint-only -Wall --top-module $(RATIONAL_TOP) -f rtl.f
+	$(VERILATOR) --lint-only -Wall --top-module $(RATIONAL_TOP) -GDEPTH=1 -f rtl.f
+
+synth-rational:
+	mkdir -p $(RATIONAL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(RATIONAL_BUILD)/synth.log -p 'read_slang -I. --top $(RATIONAL_TOP) $(RATIONAL_RTL); synth -top $(RATIONAL_TOP) -noabc; check -assert; stat'
+
+formal-rational:
+	mkdir -p $(RATIONAL_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(RATIONAL_BUILD)/formal.log -p 'read_slang --formal -D FORMAL_RATIONAL_REPLAY -I. --top $(RATIONAL_TOP) -G DEPTH=2 $(RATIONAL_RTL); prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 15 -set-assumes -prove-asserts -verify'
+
+waveform-rational: $(RATIONAL_BUILD)/depth-4.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B replay_rational_vectors.py $(RATIONAL_BUILD)/wave.txt --depth 4 --runs 0
+	$(VVP) $< +vectors=$(RATIONAL_BUILD)/wave.txt +wave=$(RATIONAL_BUILD)/native.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(RATIONAL_BUILD)/native.vcd rational-phase-waveform.svg \
+		--start 103 --end 338 --title 'Day 13 · Fractional replay preserves phase across pause and reference wrap' \
+		--signal '$(RATIONAL_TB).wall_tick=Reference wall tick' \
+		--signal '$(RATIONAL_TB).paused=Native pause' \
+		--signal '$(RATIONAL_TB).now_tick=Virtual replay tick' \
+		--signal '$(RATIONAL_TB).clock_phase=Fractional remainder' \
+		--signal '$(RATIONAL_TB).m_valid=Replay offer valid' \
+		--signal '$(RATIONAL_TB).m_ready=Replay sink ready' \
+		--signal '$(RATIONAL_TB).m_offered_wall=Held offer wall tick' \
+		--signal '$(RATIONAL_TB).clock_fault=Wall clock fault'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(RATIONAL_BUILD)/native.vcd rational-fence-waveform.svg \
+		--start 1140 --end 1238 --title 'Day 13 · A reference jump fences new offers and drains the visible beat' \
+		--signal '$(RATIONAL_TB).wall_tick=Reference wall tick' \
+		--signal '$(RATIONAL_TB).now_tick=Virtual replay tick' \
+		--signal '$(RATIONAL_TB).clock_fault=Wall clock fault' \
+		--signal '$(RATIONAL_TB).fault_expected=Expected wall tick' \
+		--signal '$(RATIONAL_TB).fault_observed=Observed wall tick' \
+		--signal '$(RATIONAL_TB).m_valid=Replay offer valid' \
+		--signal '$(RATIONAL_TB).m_ready=Replay sink ready' \
+		--signal '$(RATIONAL_TB).done=Run retired'

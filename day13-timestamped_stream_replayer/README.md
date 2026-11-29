@@ -4,6 +4,8 @@ A replay tape is a short list of words saying *send these bytes at this tick*. L
 
 The core is useful for traffic-generator and timestamp-monitor exercises. Feed a known pattern into a pipeline, introduce stalls, and check whether the measured delays match the expected schedule.
 
+The [rational-rate replayer](rational-replay.md) uses the same event tape at an exact fractional rate with persistent phase and an independently checked wall-clock stamp. Its [phase trace](rational-phase-waveform.svg) shows a paused reference wrap, and its [fence trace](rational-fence-waveform.svg) shows a bad wall step draining the already visible beat.
+
 ```mermaid
 flowchart LR
   C["Host request<br/>APPEND, START, PAUSE, STOP"] --> V["Validate command"]

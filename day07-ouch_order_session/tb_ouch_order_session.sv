@@ -5,7 +5,8 @@ module tb_ouch_order_session #(
     parameter integer ORDER_SLOTS = 8,
     parameter integer REPLAY_HISTORY_DEPTH = 0,
     parameter bit RECOVERABLE = 0,
-    parameter bit DRAIN = 0
+    parameter bit DRAIN = 0,
+    parameter bit CERTIFIED = 0
 );
     import ouch_wire_pkg::*;
     localparam integer NOTICE_BITS = $bits(notice_t);
@@ -73,8 +74,26 @@ module tb_ouch_order_session #(
     wire drain_cancel, drain_cancel_ready, drain_logout;
     wire [DRAIN_RESULT_BITS-1:0] drain_report =
         {drain_status,drain_tag,drain_sent,drain_live,drain_pending,drain_next};
+    localparam integer MANIFEST_BITS = $bits(manifest_request_t);
+    localparam integer MANIFEST_REPLY_BITS = $bits(manifest_result_t);
+    localparam integer MANIFEST_VIEW_BITS = 98+ORDER_SLOTS;
+    logic manifest_valid = 0, manifest_result_ready = 0;
+    manifest_request_t manifest_request;
+    manifest_result_t manifest_result;
+    wire manifest_ready,manifest_result_valid,manifest_live,epoch_exhausted,retry_enqueued;
+    wire [31:0] socket_epoch;
+    wire [63:0] last_manifest_id;
+    wire [ORDER_SLOTS-1:0] spent_mask;
+    wire [7:0] manifest_notice_status = m_notice.status;
+    wire [MANIFEST_VIEW_BITS-1:0] manifest_view =
+        {socket_epoch,epoch_exhausted,manifest_live,last_manifest_id,spent_mask};
 
-    if (DRAIN) begin : g_drain
+    if (CERTIFIED) begin : g_certified
+        ouch_certified_session #(.ORDER_SLOTS(ORDER_SLOTS),.TX_HEARTBEAT_TICKS(4),
+            .RX_TIMEOUT_TICKS(7),.REPLAY_HISTORY_DEPTH(REPLAY_HISTORY_DEPTH)) dut (.*);
+        assign replay_fence_probe = dut.engine.replay_fenced;
+        assign socket_cursor_probe = dut.engine.socket_cursor;
+    end else if (DRAIN) begin : g_drain
         wire core_cmd_ready, core_logout_ready;
         wire [7:0] core_query_slot;
         command_t core_cmd;
@@ -118,12 +137,17 @@ module tb_ouch_order_session #(
                 cp_result_status,cp_result_op,cp_result_id,cp_bad_slot,checkpoint_busy,boot_open} = '0;
     end
 
-    if (DRAIN) begin : g_unused_checkpoint
+    if (DRAIN || CERTIFIED) begin : g_unused_checkpoint
         assign {cp_cmd_ready,cp_in_ready,cp_out_valid,cp_out_last,cp_result_valid,cp_out_data,
                 cp_result_status,cp_result_op,cp_result_id,cp_bad_slot,checkpoint_busy,boot_open} = '0;
-    end else begin : g_unused_drain
+    end
+    if (!DRAIN) begin : g_unused_drain
         assign {drain_start_ready,drain_result_valid,drain_busy,drain_status,drain_tag,drain_sent,
                 drain_live,drain_pending,drain_next,drain_cancel,drain_cancel_ready,drain_logout} = '0;
+    end
+    if (!CERTIFIED) begin : g_unused_manifest
+        assign {manifest_ready,manifest_result_valid,manifest_live,epoch_exhausted,retry_enqueued,
+                manifest_result,socket_epoch,last_manifest_id,spent_mask} = '0;
     end
 
     wire [SNAPSHOT_BITS-1:0] snapshot = {
@@ -482,6 +506,38 @@ module tb_ouch_order_session #(
         end
     endtask
 
+    task automatic manifest_exchange(input logic [MANIFEST_BITS+MANIFEST_REPLY_BITS-1:0] words,
+                                     input integer hold_cycles);
+        @(negedge clk);
+        {manifest_request} = words[MANIFEST_REPLY_BITS+:MANIFEST_BITS];
+        manifest_valid = 1;
+        do @(posedge clk); while (!manifest_ready);
+        @(negedge clk);
+        manifest_valid = 0;
+        repeat (hold_cycles+1) begin
+            if (!manifest_result_valid || manifest_result !== words[MANIFEST_REPLY_BITS-1:0])
+                $fatal(1,"manifest reply mismatch: op %0d, id %0d got %h expected %h",
+                       manifest_request.op,manifest_request.id,manifest_result,words[MANIFEST_REPLY_BITS-1:0]);
+            @(negedge clk);
+        end
+        manifest_result_ready = 1;
+        @(negedge clk);
+        manifest_result_ready = 0;
+    endtask
+
+    task automatic race_stalled_retry(input logic [RAW_BITS-1:0] words,
+                                     input integer length,max_keep);
+        fork
+            send_command(words[CMD_BITS-1:0]);
+            begin
+                repeat (6) @(negedge clk);
+                if (!s_cmd_valid || s_cmd_ready || !manifest_live)
+                    $fatal(1,"retry was not waiting on a current manifest and an occupied serializer");
+                send_byte_group(words >> CMD_BITS,length,max_keep);
+            end
+        join
+    endtask
+
     always @(posedge clk) begin
         if (DRAIN && drain_busy) begin
             if (s_cmd_ready || s_logout_ready || drain_start_ready)
@@ -730,6 +786,14 @@ module tb_ouch_order_session #(
                 19: await_drain_io(arg_a,arg_b,integer'(value));
                 20: expect_stalled_logout();
                 21: expect_stalled_cancel();
+                22: manifest_exchange(value[MANIFEST_BITS+MANIFEST_REPLY_BITS-1:0],arg_a);
+                23: begin
+                    #1;
+                    if (manifest_view !== value[MANIFEST_VIEW_BITS-1:0])
+                        $fatal(1,"manifest state mismatch, got %h expected %h",
+                               manifest_view,value[MANIFEST_VIEW_BITS-1:0]);
+                end
+                24: race_stalled_retry(value,arg_a,arg_b);
                 default: $fatal(1, "unknown action %0d", action);
             endcase
             stimulus_index = stimulus_index + 1;
@@ -744,7 +808,7 @@ module tb_ouch_order_session #(
         if (input_columns > 0 || !$feof(notice_file))
             $fatal(1, "unconsumed expected notice");
         input_columns = $fscanf(aborted_file, "%d", trailing);
-        if (input_columns > 0 || !$feof(aborted_file) || (!RECOVERABLE && !DRAIN && checked_aborts != 2))
+        if (input_columns > 0 || !$feof(aborted_file) || (!RECOVERABLE && !DRAIN && !CERTIFIED && checked_aborts != 2))
             $fatal(1, "unconsumed expected partial TX prefix");
         if (m_tx_valid || m_notice_valid ||
             (!RECOVERABLE && (!tx_stalls || !notice_stalls || !receive_stalls)) ||

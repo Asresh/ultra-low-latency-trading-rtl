@@ -48,7 +48,7 @@ module ouch_order_session #(
     output wire [7:0] pending_count
 );
     /* verilator lint_off UNUSEDSIGNAL */
-    wire unused_can_export, unused_can_import;
+    wire unused_can_export, unused_can_import, unused_retry_enqueued;
     ouch_wire_pkg::checkpoint_meta_t unused_meta;
     ouch_wire_pkg::order_state_t unused_inspection;
     /* verilator lint_on UNUSEDSIGNAL */
@@ -57,6 +57,7 @@ module ouch_order_session #(
         .ORDER_SLOTS(ORDER_SLOTS), .TX_HEARTBEAT_TICKS(TX_HEARTBEAT_TICKS),
         .RX_TIMEOUT_TICKS(RX_TIMEOUT_TICKS), .REPLAY_HISTORY_DEPTH(REPLAY_HISTORY_DEPTH)
     ) engine (
+        .retry_policy_status(ouch_wire_pkg::ST_OK), .retry_enqueued(unused_retry_enqueued),
         .maintenance(1'b0), .archive_can_export(unused_can_export), .archive_can_import(unused_can_import),
         .archive_meta(unused_meta), .archive_inspect_slot(8'd0), .archive_inspected(unused_inspection),
         .archive_restore_slot_valid(1'b0), .archive_restore_slot(8'd0), .archive_restore_state('0),

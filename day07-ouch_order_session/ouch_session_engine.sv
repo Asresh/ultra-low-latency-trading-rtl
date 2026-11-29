@@ -46,6 +46,8 @@ module ouch_session_engine #(
     output wire [31:0] highest_order_ref,
     output wire [7:0] live_count,
     output wire [7:0] pending_count,
+    input ouch_wire_pkg::status_t retry_policy_status,
+    output wire retry_enqueued,
     input wire maintenance,
     output wire archive_can_export,
     output wire archive_can_import,
@@ -140,6 +142,7 @@ module ouch_session_engine #(
     assign archive_meta = {state_q == S_ENDED, kill_latched, market_q, highest_order_ref,
                            checkpoint, session_q};
     assign kill_latched = kill_q || kill_req;
+    assign retry_enqueued = !rst && cmd_commit && cmd_sends && s_cmd.kind == CMD_RETRY;
     assign close_transport = transport_up &&
                              (state_q == S_FAULT || state_q == S_ENDED || logout_complete);
     assign finish_logout = logout_pending && tx_fire && m_tx_last;
@@ -230,6 +233,8 @@ module ouch_session_engine #(
                 local_status = ST_NOT_ACTIVE;
             else if (s_cmd.kind == CMD_ENTER || s_cmd.kind == CMD_REPLACE)
                 local_status = admission_status;
+            else if (s_cmd.kind == CMD_RETRY)
+                local_status = retry_policy_status;
         end
     end
 

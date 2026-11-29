@@ -12,3 +12,5 @@ ouch_checkpoint_validate.sv
 ouch_checkpoint_stream.sv
 ouch_recoverable_session.sv
 ouch_session_drain.sv
+ouch_retry_manifest.sv
+ouch_certified_session.sv

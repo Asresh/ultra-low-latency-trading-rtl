@@ -121,6 +121,53 @@ replay-waveform: build/replay-5.vvp
 clean:
 	rm -rf build
 
+MANIFEST_SLOTS := 2 5 8
+MANIFEST_TESTS := $(addprefix test-manifest-,$(MANIFEST_SLOTS))
+MANIFEST_SIM := $(addprefix build/manifest-,$(addsuffix .vvp,$(MANIFEST_SLOTS)))
+.PHONY: test-manifest $(MANIFEST_TESTS) lint-manifest synth-manifest formal-manifest waveform-manifest
+test: test-manifest
+lint: lint-manifest
+synth: synth-manifest
+waveform: waveform-manifest
+
+test-manifest: $(MANIFEST_TESTS)
+	$(PYTHON) -B -m unittest test_ouch_recovery_manifest
+
+$(MANIFEST_TESTS): test-manifest-%: build/manifest-%.vvp
+	$(PYTHON) -B gen_manifest_vectors.py build/manifest-$* --slots $*
+	$(VVP) $< +vectors=build/manifest-$* +stall_seed=7788$*
+	$(PYTHON) -B ouch_audit.py check-tx build/manifest-$*/hardware_tx.hex build/manifest-$*/tx.txt
+
+$(MANIFEST_SIM): build/manifest-%.vvp: $(RTL) tb_ouch_order_session.sv rtl.f | build
+	$(IVERILOG) $(VFLAGS) -s tb_ouch_order_session -Ptb_ouch_order_session.ORDER_SLOTS=$* \
+		-Ptb_ouch_order_session.CERTIFIED=1 -Ptb_ouch_order_session.REPLAY_HISTORY_DEPTH=5 \
+		-o $@ -f rtl.f tb_ouch_order_session.sv
+
+lint-manifest:
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL --top-module ouch_certified_session -f rtl.f
+	$(VERILATOR) --lint-only -Wall -Wno-UNUSEDSIGNAL --top-module ouch_certified_session -GORDER_SLOTS=1 -GSOCKET_EPOCH_BITS=2 -f rtl.f
+
+synth-manifest: | build
+	$(YOSYS) -Q -q -T -m slang -l build/manifest-synth.log -p 'read_slang --top ouch_certified_session $(RTL); synth -top ouch_certified_session -noabc; check -assert; stat'
+
+formal-manifest: | build
+	$(YOSYS) -Q -q -T -m slang -l build/manifest-formal.log -p 'read_slang --formal -D FORMAL_RETRY_MANIFEST --top ouch_retry_manifest -G ORDER_SLOTS=2 -G SOCKET_EPOCH_BITS=2 ouch_wire_pkg.sv ouch_retry_manifest.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 14 -set-assumes -prove-asserts -verify'
+
+waveform-manifest: build/manifest-8.vvp ../scripts/render_vcd_waveform.py
+	$(PYTHON) -B gen_manifest_vectors.py build/manifest-wave --slots 8
+	$(VVP) $< +vectors=build/manifest-wave +stall_seed=77885 +waves=build/manifest-wave/session.vcd
+	$(PYTHON) -B ouch_audit.py check-tx build/manifest-wave/hardware_tx.hex build/manifest-wave/tx.txt
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/manifest-wave/session.vcd retry-manifest-waveform.svg \
+		--start 6080 --end 7350 --title 'Day 07 · A sequenced peer event invalidates a held retry' \
+		--signal 'tb_ouch_order_session.manifest_live=Current manifest' \
+		--signal 'tb_ouch_order_session.next_sequence=Committed next sequence' \
+		--signal 'tb_ouch_order_session.s_cmd_valid=Local command valid' \
+		--signal 'tb_ouch_order_session.s_cmd_ready=Local command ready' \
+		--signal 'tb_ouch_order_session.retry_enqueued=Native retry enqueue' \
+		--signal 'tb_ouch_order_session.spent_mask=Spent slot mask' \
+		--signal 'tb_ouch_order_session.m_tx_ready=TCP sink ready' \
+		--signal 'tb_ouch_order_session.manifest_notice_status=Native notice status'
+
 CHECKPOINT_SLOTS := 1 4 8 12
 CHECKPOINT_TESTS := $(addprefix test-checkpoint-,$(CHECKPOINT_SLOTS))
 CHECKPOINT_IMAGES := $(addprefix build/checkpoint-,$(addsuffix .vvp,$(CHECKPOINT_SLOTS)))

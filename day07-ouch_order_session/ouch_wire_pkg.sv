@@ -100,7 +100,10 @@ package ouch_wire_pkg;
         ST_KILLED = 28,
         ST_REPLAY_WINDOW = 29,
         ST_REPLAY_DIVERGED = 30,
-        ST_REPLAY_FENCE = 31
+        ST_REPLAY_FENCE = 31,
+        ST_RECOVERY_REQUIRED = 32,
+        ST_RECOVERY_STALE = 33,
+        ST_RECOVERY_SPENT = 34
     } status_t;
 
     typedef struct packed {
@@ -159,6 +162,34 @@ package ouch_wire_pkg;
         command_t pending_command;
         logic match_seen;
     } order_state_t;
+
+    typedef enum logic [1:0] {
+        MANIFEST_BEGIN, MANIFEST_ROW, MANIFEST_COMMIT, MANIFEST_ABORT
+    } manifest_op_t;
+
+    typedef enum logic [2:0] {
+        MANIFEST_OK, MANIFEST_CONTEXT, MANIFEST_STATE, MANIFEST_ID,
+        MANIFEST_ENTRY, MANIFEST_DUPLICATE, MANIFEST_COUNT
+    } manifest_status_t;
+
+    typedef struct packed {
+        manifest_op_t op;
+        logic [63:0] id;
+        logic [31:0] socket_epoch;
+        logic [79:0] session_id;
+        logic [63:0] next_sequence;
+        logic [7:0] count;
+        logic [7:0] slot;
+        command_t command;
+    } manifest_request_t;
+
+    typedef struct packed {
+        manifest_op_t op;
+        manifest_status_t status;
+        logic [63:0] id;
+        logic [7:0] slot;
+        logic [7:0] count;
+    } manifest_result_t;
 
     typedef struct packed {
         logic ended;

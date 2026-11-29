@@ -69,6 +69,26 @@ module tb_multiclock_latency_telemetry;
         .unclassified(deadline_unclassified), .lost_alerts(deadline_lost)
     );
 
+    wire tail_cut = event_valid && event_ready && event_data[319:293] == {3'd1,8'd0,16'd124};
+    wire tail_valid, tail_saturated;
+    wire [1:0] tail_status, tail_epoch, tail_retained, tail_overruns;
+    wire [3:0] tail_seen, tail_evicted;
+    wire [63:0] tail_minimum, tail_p50, tail_p95, tail_maximum;
+    logic [63:0] shortest, longest;
+
+    latency_exact_window #(.DEPTH(2), .EPOCH_W(2), .COUNTER_W(4)) tail_window (
+        .clk(ref_clk), .rst(dut.ref_reset),
+        .sample_valid(event_valid && event_ready), .sample_data(event_data),
+        .cut_valid(tail_cut), .cut_ready(), .cut_expected_epoch(2'd0),
+        .cut_tag(16'd1), .cut_tick(now_tick), .next_path(24'd0), .next_wild(3'd7),
+        .next_limit(64'hffffffffffffffff), .active_epoch(),
+        .m_valid(tail_valid), .m_ready(1'b0), .m_status(tail_status),
+        .m_epoch(tail_epoch), .m_tag(), .m_tick(), .m_path(), .m_wild(), .m_limit(),
+        .m_retained(tail_retained), .m_overruns(tail_overruns), .m_seen(tail_seen),
+        .m_evicted(tail_evicted), .m_counter_overflow(tail_saturated),
+        .m_minimum(tail_minimum), .m_p50(tail_p50), .m_p95(tail_p95), .m_maximum(tail_maximum)
+    );
+
     task automatic install_deadline(input logic rule_slot);
         @(negedge ref_clk);
         deadline_rule = rule_slot;
@@ -405,6 +425,16 @@ module tb_multiclock_latency_telemetry;
         expect_report(start_index+3, 0, 124, 0);
         observe(2, 124, 0, 1);
         expect_report(start_index+4, 1, 124, 0);
+
+        shortest = events[3][127:64];
+        longest = events[start_index+4][127:64];
+        if (shortest > longest)
+            {shortest,longest} = {longest,shortest};
+        if ({tail_valid,tail_status,tail_epoch,tail_retained,tail_overruns,
+             tail_seen,tail_evicted,tail_saturated} !== {1'b1,2'd0,2'd0,2'd2,2'd0,4'd2,4'd0,1'b0} ||
+            {tail_minimum,tail_p50,tail_p95,tail_maximum} !== {shortest,shortest,longest,longest})
+            $fatal(1, "Tail-window snapshot differs from native cross-clock matches");
+        $display("PASS native tail window, two accepted matches: p50=%0d p95=%0d",tail_p50,tail_p95);
 
         write_register('h008, 'h03, 4'hf, 2'b00, 1);
         drain_histogram();

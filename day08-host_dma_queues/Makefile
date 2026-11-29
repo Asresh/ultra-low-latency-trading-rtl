@@ -149,3 +149,71 @@ waveform: wave-vcd
 
 clean:
 	rm -rf $(BUILD)
+
+BANKED_TOP := banked_host_dma
+BANKED_BUILD := $(BUILD)/banked
+BANKED_CASES := 2 3 5
+BANKED_TESTS := $(addprefix test-banked-,$(BANKED_CASES))
+BANKED_BINS := $(addprefix $(BANKED_BUILD)/top-,$(addsuffix .vvp,$(BANKED_CASES)))
+.PHONY: test-banked $(BANKED_TESTS) lint-banked synth-banked formal-banked formal-banked-control formal-banked-fabric waveform-banked
+test: test-banked
+lint: lint-banked
+synth: synth-banked
+
+test-banked: $(BANKED_TESTS)
+	$(PYTHON) -B dma_fabric_verify.py --iverilog "$(IVERILOG)" --vvp "$(VVP)" --build $(BANKED_BUILD)
+
+$(BANKED_TESTS): test-banked-%: $(BANKED_BUILD)/top-%.vvp
+	mkdir -p $(BANKED_BUILD)/integration-$*
+	$(VVP) $< +capture=$(BANKED_BUILD)/integration-$*
+	$(PYTHON) -B audit_banked_dma.py $(BANKED_BUILD)/integration-$* --banks $*
+
+$(BANKED_BINS): $(BANKED_BUILD)/top-%.vvp: tb_dma_banked.sv $(MEMORY_MODEL) $(RTL) $(HEADERS) rtl.f
+	mkdir -p $(BANKED_BUILD)
+	$(IVERILOG) -g2012 -I. -s tb_dma_banked -Ptb_dma_banked.BANKS=$* \
+		-Ptb_dma_banked.RING_LOG=$(if $(filter 2,$*),2,3) \
+		-Ptb_dma_banked.MAX_BURST=$(if $(filter 5,$*),5,4) \
+		-o $@ -f rtl.f $< $(MEMORY_MODEL)
+
+lint-banked:
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module $(BANKED_TOP) -f rtl.f
+	$(VERILATOR) --lint-only -Wall -Wno-PINCONNECTEMPTY -I. --top-module $(BANKED_TOP) -GBANKS=1 -f rtl.f
+
+synth-banked: | $(BUILD)
+	mkdir -p $(BANKED_BUILD)
+	$(YOSYS) -Q -q -l $(BANKED_BUILD)/synth.log -m slang -p 'read_slang -I. --top $(BANKED_TOP) $(RTL); synth -top $(BANKED_TOP) -noabc; check -assert; stat'
+	tail -n 25 $(BANKED_BUILD)/synth.log
+
+formal-banked: formal-banked-fabric formal-banked-control
+
+formal-banked-fabric: | $(BUILD)
+	mkdir -p $(BANKED_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BANKED_BUILD)/formal-fabric.log -p 'read_slang --formal -D FORMAL_BANKED_DMA --top dma_axi_bank_mux -G BANKS=3 dma_fabric_arbiter.sv dma_axi_bank_mux.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 18 -set-assumes -prove-asserts -verify'
+
+formal-banked-control: | $(BUILD)
+	mkdir -p $(BANKED_BUILD)
+	$(YOSYS) -Q -q -T -m slang -l $(BANKED_BUILD)/formal-control-12bit.log -p 'read_slang --formal -D FORMAL_BANKED_DMA --top dma_bank_control -G BANKS=2 -G ADDR_W=12 dma_bank_control.sv; prep; memory_map; flatten; async2sync; chformal -lower; opt; sat -seq 9 -set-assumes -prove-asserts -verify'
+
+waveform-banked: $(BANKED_BUILD)/top-3.vvp ../scripts/render_vcd_waveform.py
+	mkdir -p $(BANKED_BUILD)/waveform
+	$(VVP) $< +capture=$(BANKED_BUILD)/waveform +example-only +waves=$(BANKED_BUILD)/waveform/banked.vcd
+	$(PYTHON) -B audit_banked_dma.py $(BANKED_BUILD)/waveform --banks 3
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BANKED_BUILD)/waveform/banked.vcd banked_isolation_waveform.svg \
+		--start 305 --end 2148 --title 'Day 08 · Independent DMA queues under stream stalls' \
+		--signal 'tb_dma_banked.capture_zero=Bank 0 capture offer' \
+		--signal 'tb_dma_banked.packet_valid=PULL packet valid' \
+		--signal 'tb_dma_banked.packet_ready=PULL sink ready' \
+		--signal 'tb_dma_banked.packet_bank=PULL packet owner' \
+		--signal 'tb_dma_banked.packet_last=Final packet beat' \
+		--signal 'tb_dma_banked.cq_zero=Bank 0 CQ tail' \
+		--signal 'tb_dma_banked.cq_bulk=Bank 2 CQ tail'
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py $(BANKED_BUILD)/waveform/banked.vcd banked_duplex_waveform.svg \
+		--start 2140 --end 2810 --title 'Day 08 · Read progress during a held write response' \
+		--signal 'tb_dma_banked.block_write_response=Memory holds B' \
+		--signal 'tb_dma_banked.rvalid=AXI R valid' \
+		--signal 'tb_dma_banked.rready=AXI R ready' \
+		--signal 'tb_dma_banked.rlast=AXI R last' \
+		--signal 'tb_dma_banked.bvalid=AXI B valid' \
+		--signal 'tb_dma_banked.bready=AXI B ready' \
+		--signal 'tb_dma_banked.cq_zero=Bank 0 CQ tail' \
+		--signal 'tb_dma_banked.cq_bulk=Bank 2 CQ tail'

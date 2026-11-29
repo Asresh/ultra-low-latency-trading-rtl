@@ -3,3 +3,7 @@ dma_interrupts.sv
 dma_queue_table.sv
 dma_crc32.sv
 host_dma_queues.sv
+dma_fabric_arbiter.sv
+dma_axi_bank_mux.sv
+dma_bank_control.sv
+banked_host_dma.sv

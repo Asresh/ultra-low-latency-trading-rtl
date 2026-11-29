@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="512" viewBox="0 0 1160 512" role="img" aria-labelledby="wave-title">
+<title id="wave-title">Day 08 · Read progress during a held write response</title>
+<style>
+text{fill:#12253b;font:13px ui-monospace,Menlo,Consolas,monospace}
+.title{font:600 24px system-ui,sans-serif}
+.sub,.axis{fill:#42566b}
+.ruler{stroke:#d2dfe8;stroke-width:1}
+.trace,.edge{fill:none;stroke:#06756f;stroke-width:2.3}
+.edge{opacity:.7}
+.unknown{fill:none;stroke:#987542;stroke-width:2;stroke-dasharray:4 3}
+.bus{fill:#e1f3ef;stroke:#06756f;stroke-width:1.5}
+.gap{fill:#fff2d6;stroke:#987542}
+.value{font-size:12px}
+</style>
+<rect width="100%" height="100%" rx="14" fill="#f5f9fc"/>
+<text x="28.00" y="38.00" class="title" text-anchor="start">Day 08 · Read progress during a held write response</text>
+<text x="28.00" y="64.00" class="sub" text-anchor="start">RTL simulation · bus values in hex · X/Z shown in amber</text>
+<rect x="22" y="80" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="105.00" class="" text-anchor="start">Memory holds B</text>
+<text x="32.00" y="148.00" class="" text-anchor="start">AXI R valid</text>
+<rect x="22" y="166" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="191.00" class="" text-anchor="start">AXI R ready</text>
+<text x="32.00" y="234.00" class="" text-anchor="start">AXI R last</text>
+<rect x="22" y="252" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="277.00" class="" text-anchor="start">AXI B valid</text>
+<text x="32.00" y="320.00" class="" text-anchor="start">AXI B ready</text>
+<rect x="22" y="338" width="1116" height="43" rx="4" fill="#ebf2f7"/>
+<text x="32.00" y="363.00" class="" text-anchor="start">Bank 0 CQ tail</text>
+<text x="32.00" y="406.00" class="" text-anchor="start">Bank 2 CQ tail</text>
+<path class="ruler" d="M218.00 80V426"/>
+<text x="218.00" y="450.00" class="axis" text-anchor="middle">2140</text>
+<path class="ruler" d="M299.40 80V426"/>
+<text x="299.40" y="450.00" class="axis" text-anchor="middle">2200</text>
+<path class="ruler" d="M435.07 80V426"/>
+<text x="435.07" y="450.00" class="axis" text-anchor="middle">2300</text>
+<path class="ruler" d="M570.75 80V426"/>
+<text x="570.75" y="450.00" class="axis" text-anchor="middle">2400</text>
+<path class="ruler" d="M706.42 80V426"/>
+<text x="706.42" y="450.00" class="axis" text-anchor="middle">2500</text>
+<path class="ruler" d="M842.09 80V426"/>
+<text x="842.09" y="450.00" class="axis" text-anchor="middle">2600</text>
+<path class="ruler" d="M977.76 80V426"/>
+<text x="977.76" y="450.00" class="axis" text-anchor="middle">2700</text>
+<path class="ruler" d="M1127.00 80V426"/>
+<text x="1127.00" y="450.00" class="axis" text-anchor="middle">2810</text>
+<path class="trace" d="M218.00 111.00H231.57"/>
+<path class="edge" d="M231.57 111.00V89.00"/>
+<path class="trace" d="M231.57 89.00H964.19"/>
+<path class="edge" d="M964.19 89.00V111.00"/>
+<path class="trace" d="M964.19 111.00H1127.00"/>
+<path class="trace" d="M218.00 154.00H306.19"/>
+<path class="edge" d="M306.19 154.00V132.00"/>
+<path class="trace" d="M306.19 132.00H319.75"/>
+<path class="edge" d="M319.75 132.00V154.00"/>
+<path class="trace" d="M319.75 154.00H333.32"/>
+<path class="edge" d="M333.32 154.00V132.00"/>
+<path class="trace" d="M333.32 132.00H346.89"/>
+<path class="edge" d="M346.89 132.00V154.00"/>
+<path class="trace" d="M346.89 154.00H360.46"/>
+<path class="edge" d="M360.46 154.00V132.00"/>
+<path class="trace" d="M360.46 132.00H374.02"/>
+<path class="edge" d="M374.02 132.00V154.00"/>
+<path class="trace" d="M374.02 154.00H387.59"/>
+<path class="edge" d="M387.59 154.00V132.00"/>
+<path class="trace" d="M387.59 132.00H401.16"/>
+<path class="edge" d="M401.16 132.00V154.00"/>
+<path class="trace" d="M401.16 154.00H591.10"/>
+<path class="edge" d="M591.10 154.00V132.00"/>
+<path class="trace" d="M591.10 132.00H604.66"/>
+<path class="edge" d="M604.66 132.00V154.00"/>
+<path class="trace" d="M604.66 154.00H618.23"/>
+<path class="edge" d="M618.23 154.00V132.00"/>
+<path class="trace" d="M618.23 132.00H631.80"/>
+<path class="edge" d="M631.80 132.00V154.00"/>
+<path class="trace" d="M631.80 154.00H699.63"/>
+<path class="edge" d="M699.63 154.00V132.00"/>
+<path class="trace" d="M699.63 132.00H713.20"/>
+<path class="edge" d="M713.20 132.00V154.00"/>
+<path class="trace" d="M713.20 154.00H726.77"/>
+<path class="edge" d="M726.77 154.00V132.00"/>
+<path class="trace" d="M726.77 132.00H740.34"/>
+<path class="edge" d="M740.34 132.00V154.00"/>
+<path class="trace" d="M740.34 154.00H808.17"/>
+<path class="edge" d="M808.17 154.00V132.00"/>
+<path class="trace" d="M808.17 132.00H821.74"/>
+<path class="edge" d="M821.74 132.00V154.00"/>
+<path class="trace" d="M821.74 154.00H835.31"/>
+<path class="edge" d="M835.31 154.00V132.00"/>
+<path class="trace" d="M835.31 132.00H848.87"/>
+<path class="edge" d="M848.87 132.00V154.00"/>
+<path class="trace" d="M848.87 154.00H862.44"/>
+<path class="edge" d="M862.44 154.00V132.00"/>
+<path class="trace" d="M862.44 132.00H876.01"/>
+<path class="edge" d="M876.01 132.00V154.00"/>
+<path class="trace" d="M876.01 154.00H1127.00"/>
+<path class="trace" d="M218.00 197.00H292.62"/>
+<path class="edge" d="M292.62 197.00V175.00"/>
+<path class="trace" d="M292.62 175.00H401.16"/>
+<path class="edge" d="M401.16 175.00V197.00"/>
+<path class="trace" d="M401.16 197.00H577.53"/>
+<path class="edge" d="M577.53 197.00V175.00"/>
+<path class="trace" d="M577.53 175.00H740.34"/>
+<path class="edge" d="M740.34 175.00V197.00"/>
+<path class="trace" d="M740.34 197.00H794.60"/>
+<path class="edge" d="M794.60 197.00V175.00"/>
+<path class="trace" d="M794.60 175.00H876.01"/>
+<path class="edge" d="M876.01 175.00V197.00"/>
+<path class="trace" d="M876.01 197.00H1127.00"/>
+<path class="trace" d="M218.00 218.00H306.19"/>
+<path class="edge" d="M306.19 218.00V240.00"/>
+<path class="trace" d="M306.19 240.00H387.59"/>
+<path class="edge" d="M387.59 240.00V218.00"/>
+<path class="trace" d="M387.59 218.00H591.10"/>
+<path class="edge" d="M591.10 218.00V240.00"/>
+<path class="trace" d="M591.10 240.00H726.77"/>
+<path class="edge" d="M726.77 240.00V218.00"/>
+<path class="trace" d="M726.77 218.00H808.17"/>
+<path class="edge" d="M808.17 218.00V240.00"/>
+<path class="trace" d="M808.17 240.00H862.44"/>
+<path class="edge" d="M862.44 240.00V218.00"/>
+<path class="trace" d="M862.44 218.00H1127.00"/>
+<path class="trace" d="M218.00 283.00H970.98"/>
+<path class="edge" d="M970.98 283.00V261.00"/>
+<path class="trace" d="M970.98 261.00H984.54"/>
+<path class="edge" d="M984.54 261.00V283.00"/>
+<path class="trace" d="M984.54 283.00H1079.51"/>
+<path class="edge" d="M1079.51 283.00V261.00"/>
+<path class="trace" d="M1079.51 261.00H1093.08"/>
+<path class="edge" d="M1093.08 261.00V283.00"/>
+<path class="trace" d="M1093.08 283.00H1127.00"/>
+<path class="trace" d="M218.00 326.00H509.69"/>
+<path class="edge" d="M509.69 326.00V304.00"/>
+<path class="trace" d="M509.69 304.00H984.54"/>
+<path class="edge" d="M984.54 304.00V326.00"/>
+<path class="trace" d="M984.54 326.00H1052.38"/>
+<path class="edge" d="M1052.38 326.00V304.00"/>
+<path class="trace" d="M1052.38 304.00H1093.08"/>
+<path class="edge" d="M1093.08 304.00V326.00"/>
+<path class="trace" d="M1093.08 326.00H1127.00"/>
+<path class="bus" d="M218.00 358.00L223.00 346.00H993.11L998.11 358.00L993.11 370.00H223.00Z"/>
+<text x="608.06" y="362.00" class="value" text-anchor="middle">0xFFFFFFFF</text>
+<path class="bus" d="M998.11 358.00L1003.11 346.00H1122.00L1127.00 358.00L1122.00 370.00H1003.11Z"/>
+<text x="1062.56" y="362.00" class="value" text-anchor="middle">0x0</text>
+<path class="bus" d="M218.00 401.00L220.26 389.00H222.52L224.78 401.00L222.52 413.00H220.26Z"/>
+<path class="bus" d="M224.78 401.00L229.78 389.00H1101.65L1106.65 401.00L1101.65 413.00H229.78Z"/>
+<text x="665.72" y="405.00" class="value" text-anchor="middle">0x2</text>
+<path class="bus" d="M1106.65 401.00L1111.65 389.00H1122.00L1127.00 401.00L1122.00 413.00H1111.65Z"/>
+<text x="1127.00" y="476.00" class="axis" text-anchor="end">Time (ns)</text>
+</svg>

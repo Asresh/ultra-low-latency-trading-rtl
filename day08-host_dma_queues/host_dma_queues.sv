@@ -10,6 +10,8 @@ module host_dma_queues #(
     parameter integer CAPTURE_TIMEOUT = 128,
     parameter bit ENFORCE_QUEUE_ISOLATION = 1'b0,
     parameter integer MAX_SEGMENTS = 8,
+    // Byte-encoded queue index of local queue zero in the completion ABI.
+    parameter integer QUEUE_ID_BASE = 0,
     localparam integer Q_W = QUEUES > 1 ? $clog2(QUEUES) : 1,
     localparam integer WORDS = (MAX_PACKET_BYTES + 7) / 8,
     localparam integer WORD_W = (WORDS > 1) ? $clog2(WORDS) : 1,
@@ -115,6 +117,11 @@ module host_dma_queues #(
                            TABLE_READ = 16, TABLE_VALIDATE = 17;
     localparam integer SEG_W = MAX_SEGMENTS > 1 ? $clog2(MAX_SEGMENTS) : 1;
     localparam integer TABLE_W = $clog2(2*MAX_SEGMENTS);
+
+    initial begin
+        if (QUEUE_ID_BASE < 0 || QUEUES < 1 || QUEUE_ID_BASE > 256-QUEUES)
+            $fatal(1,"native CQ queue IDs must fit in one byte");
+    end
 
     logic [4:0] state;
     logic [Q_W-1:0] cursor, queue_q, pick_queue;
@@ -269,7 +276,7 @@ module host_dma_queues #(
         case (completion_word)
             2'd0: completion_data = {completion_status,operation,tag,completion_count};
             2'd1: completion_data = cookie;
-            2'd2: completion_data = {completion_crc,8'(queue_q),24'd0};
+            2'd2: completion_data = {completion_crc,8'(QUEUE_ID_BASE)+8'(queue_q),24'd0};
             default: completion_data = completion_tick;
         endcase
     end

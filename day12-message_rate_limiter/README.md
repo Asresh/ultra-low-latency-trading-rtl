@@ -12,6 +12,9 @@ The [exact rolling-window guard](sliding-quota.md) uses recorded
 admissions to enforce a shared and private cap. Limited offers receive
 the first feasible retry tick under the current policy.
 
+The [staged burst wrapper](quota-bursts.md) checks the combined cost
+of a group with one native admission before forwarding its payloads.
+
 ## Work through one bucket
 
 Set capacity to four tokens and refill to one token per tick. Configuring the bucket starts it full.

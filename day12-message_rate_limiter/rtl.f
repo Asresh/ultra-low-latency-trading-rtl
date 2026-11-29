@@ -4,3 +4,4 @@ message_rate_gate.sv
 quota_window_projection.sv
 sliding_quota_guard.sv
 sliding_quota_gate.sv
+sliding_quota_burst.sv

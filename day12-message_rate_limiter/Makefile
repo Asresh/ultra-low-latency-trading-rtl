@@ -171,3 +171,47 @@ waveform-sliding: build/sliding-main.vvp build/sliding-main.hex
 		--signal '$(SLIDING_TB).m_valid=Receipt valid' --signal '$(SLIDING_TB).m_ready=Receipt ready' \
 		--signal '$(SLIDING_TB).m_blocked=Blocking scopes' --signal '$(SLIDING_TB).m_tick=Offer tick' \
 		--signal '$(SLIDING_TB).m_retry_tick=First retry tick'
+
+BURST_RTL := $(SLIDING_RTL) sliding_quota_burst.sv
+BURST_TB := tb_sliding_quota_burst
+.PHONY: test-burst lint-burst synth-burst formal-burst waveform-burst
+test: test-burst
+lint: lint-burst
+synth: synth-burst
+formal: formal-burst
+waveform: waveform-burst
+
+define burst_case
+build/quota-burst-$(1).vvp: $(BURST_RTL) $(BURST_TB).sv | build
+	$(IVERILOG) -g2012 -s $(BURST_TB) -P$(BURST_TB).SESSIONS=$(2) -P$(BURST_TB).DEPTH=$(3) -o $$@ $$^
+build/quota-burst-$(1).hex: quota_burst_vectors.py sliding_quota_model.py | build
+	$(PYTHON) -B quota_burst_vectors.py $$@ --sessions $(2) --depth $(3) --seed $(4)
+.PHONY: burst-$(1)
+burst-$(1): build/quota-burst-$(1).vvp build/quota-burst-$(1).hex
+	$(VVP) $$< +tape=build/quota-burst-$(1).hex
+endef
+
+$(eval $(call burst_case,main,3,5,31120))
+$(eval $(call burst_case,solo,1,3,59831))
+$(eval $(call burst_case,wide,5,8,13004))
+
+test-burst: burst-main burst-solo burst-wide
+
+lint-burst:
+	$(VERILATOR) --lint-only -Wall --top-module sliding_quota_burst $(BURST_RTL)
+
+synth-burst: | build
+	$(YOSYS) -Q -q -m slang -l build/quota-burst-synth.log -p 'read_slang --top sliding_quota_burst $(BURST_RTL); synth -top sliding_quota_burst -noabc; check -assert; stat'
+
+formal-burst: | build
+	cd formal && $(SBY) -f --prefix ../build/quota-burst-proof quota_burst.sby
+
+waveform-burst: build/quota-burst-main.vvp build/quota-burst-main.hex
+	$(VVP) $< +tape=build/quota-burst-main.hex +wave=build/quota-burst.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/quota-burst.vcd quota-burst-waveform.svg \
+		--start 40 --end 435 --title 'A staged burst pays one quota charge and retains its policy epoch' \
+		--signal '$(BURST_TB).begin_valid=Group header' --signal '$(BURST_TB).row_valid=Upload row' \
+		--signal '$(BURST_TB).active_epoch=Current policy epoch' \
+		--signal '$(BURST_TB).m_valid=Authorized payload' --signal '$(BURST_TB).m_ready=Payload ready' \
+		--signal '$(BURST_TB).done_status=Group verdict' --signal '$(BURST_TB).done_valid=Held report' \
+		--signal '$(BURST_TB).done_epoch=Charged policy epoch' --signal '$(BURST_TB).done_total_cost=Aggregate cost'

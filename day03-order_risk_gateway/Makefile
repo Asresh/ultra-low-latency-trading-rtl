@@ -3,6 +3,7 @@ IVERILOG ?= iverilog
 VVP ?= vvp
 VERILATOR ?= verilator
 YOSYS ?= yosys
+SBY ?= sby
 SEED ?= 0xd03a11
 OPERATIONS ?= 3600
 PORTFOLIO_OPERATIONS ?= 850
@@ -324,3 +325,60 @@ basket-waveform: build/basket/normal/engine.vvp ../scripts/render_vcd_waveform.p
 		--signal '$(BASKET_TB).done_valid=Final verdict valid' \
 		--signal '$(BASKET_TB).member_valid=Member receipt valid' \
 		--signal '$(BASKET_TB).member_index=Member index'
+
+SCENARIO := risk_scenario_gate
+SCENARIO_TB := tb_risk_scenario_gate
+SCENARIO_SEED ?= 93487
+SCENARIO_GROUPS ?= 120
+SCENARIO_TESTS := test-scenario-main test-scenario-odd test-scenario-single
+SCENARIO_PARAMS_main := 3 4 5 6
+SCENARIO_PARAMS_odd := 2 3 2 5
+SCENARIO_PARAMS_single := 1 1 1 3
+
+.PHONY: test-scenarios $(SCENARIO_TESTS) lint-scenarios synth-scenarios formal-scenarios scenario-waveform
+test: test-scenarios
+lint: lint-scenarios
+synth: synth-scenarios
+waveform: scenario-waveform
+
+test-scenarios: $(SCENARIO_TESTS)
+
+build/scenario-%.vvp: $(SCENARIO).sv $(SCENARIO_TB).sv | build
+	set -- $(SCENARIO_PARAMS_$*); \
+	$(IVERILOG) -g2012 -Wall -s $(SCENARIO_TB) -o $@ -P$(SCENARIO_TB).ACCOUNTS=$$1 \
+		-P$(SCENARIO_TB).INSTRUMENTS=$$2 -P$(SCENARIO_TB).SCENARIOS=$$3 \
+		-P$(SCENARIO_TB).MAX_ROWS=$$4 $^
+
+$(SCENARIO_TESTS): test-scenario-%: build/scenario-%.vvp
+	set -- $(SCENARIO_PARAMS_$*); \
+	$(PYTHON) -B scenario_gate_vectors.py build/scenario-$*.hex --accounts $$1 \
+		--instruments $$2 --scenarios $$3 --rows $$4 --seed $(SCENARIO_SEED) --groups $(SCENARIO_GROUPS)
+	$(VVP) $< +vectors=build/scenario-$*.hex
+
+lint-scenarios:
+	$(VERILATOR) --lint-only -Wall --top-module $(SCENARIO) $(SCENARIO).sv
+	$(VERILATOR) --lint-only -Wall --top-module $(SCENARIO) -GACCOUNTS=1 -GINSTRUMENTS=1 -GSCENARIOS=1 $(SCENARIO).sv
+
+synth-scenarios: | build
+	$(YOSYS) -Q -q -T -m slang -l build/scenario-synth.log -p 'read_slang --top $(SCENARIO) $(SCENARIO).sv; synth -top $(SCENARIO); check -assert; stat'
+
+formal-scenarios: | build
+	cd formal && $(SBY) -f --prefix ../build/formal-scenarios scenarios.sby
+
+scenario-waveform: build/scenario-main.vvp
+	$(PYTHON) -B scenario_gate_vectors.py build/scenario-wave.hex --accounts 3 --instruments 4 \
+		--scenarios 5 --rows 6 --seed 93487 --groups 0
+	$(VVP) $< +vectors=build/scenario-wave.hex +wave=build/scenario.vcd
+	$(PYTHON) -B ../scripts/render_vcd_waveform.py build/scenario.vcd scenario-waveform.svg \
+		--start 4810 --end 5310 --title 'Scenario risk · A policy install invalidates a prepared projection' \
+		--signal '$(SCENARIO_TB).clk=Clock' \
+		--signal '$(SCENARIO_TB).m_valid=Score valid' \
+		--signal '$(SCENARIO_TB).m_ready=Score ready' \
+		--signal '$(SCENARIO_TB).m_scenario=Scenario index' \
+		--signal '$(SCENARIO_TB).m_pass=Within cap' \
+		--signal '$(SCENARIO_TB).decision_valid=Commit decision' \
+		--signal '$(SCENARIO_TB).cfg_valid=Install request' \
+		--signal '$(SCENARIO_TB).active_epoch=Active policy epoch' \
+		--signal '$(SCENARIO_TB).done_valid=Receipt valid' \
+		--signal '$(SCENARIO_TB).done_status=Receipt status' \
+		--signal '$(SCENARIO_TB).done_epoch=Receipt policy epoch'

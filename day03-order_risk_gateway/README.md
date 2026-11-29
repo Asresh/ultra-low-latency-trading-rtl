@@ -222,6 +222,10 @@ The checkpoint controller compares a live portfolio ledger with a verified journ
 
 The basket gateway applies a group of NEW requests to a private copy of the real portfolio ledger. It publishes the complete reservation state on a matching commit and then exposes ordinary generation-bearing member receipts. A hedge denial leaves the new reservations private and preserves the live portfolio. [Transaction contract, worked trading use case and checked waveform](atomic-baskets.md)
 
+### Versioned portfolio scenario limits
+
+The optional scenario gate evaluates signed multi-instrument projections against a published shock matrix. It exposes exact per-scenario stress, then publishes all candidate positions on an explicit commit with the same policy epoch. [Scenario protocol, hedge example and measured waveform](scenario-risk.md)
+
 ## Run the original gateway
 
 Use Icarus Verilog and Python 3 for the regression and audit reader. Use Verilator and Yosys for lint and synthesis.

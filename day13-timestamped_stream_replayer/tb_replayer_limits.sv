@@ -106,11 +106,11 @@ module tb_replayer_limits;
     task automatic approach_tick_limit;
         begin
             @(negedge clk);
-            dut.now_tick = MAX_TICK - 48'd2;
-            dut.emitted_beats = MAX_COUNT - 1'b1;
-            dut.emitted_packets = MAX_COUNT - 1'b1;
-            dut.late_beats = MAX_COUNT - 1'b1;
-            dut.completed_passes = MAX_COUNT - 1'b1;
+            dut.core.now_tick = MAX_TICK - 48'd2;
+            dut.core.emitted_beats = MAX_COUNT - 1'b1;
+            dut.core.emitted_packets = MAX_COUNT - 1'b1;
+            dut.core.late_beats = MAX_COUNT - 1'b1;
+            dut.core.completed_passes = MAX_COUNT - 1'b1;
         end
     endtask
 

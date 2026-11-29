@@ -17,4 +17,6 @@
 `define RP_OPEN_PACKET  4'd8
 `define RP_BAD_REPEAT   4'd9
 `define RP_BAD_STATE    4'd10
+`define RP_BAD_RATE     4'd11
+`define RP_BAD_CLOCK    4'd12
 `endif

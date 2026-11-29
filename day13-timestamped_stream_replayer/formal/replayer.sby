@@ -12,11 +12,13 @@ cover: depth 22
 smtbmc boolector
 
 [script]
-read -formal -sv replay_event_store.sv timestamped_stream_replayer.sv formal_replayer.sv
+read -formal -sv replay_event_store.sv replay_rational_clock.sv rational_stream_replayer.sv timestamped_stream_replayer.sv formal_replayer.sv
 prep -top formal_replayer
 
 [files]
 ../replay_codes.svh
 ../replay_event_store.sv
+../replay_rational_clock.sv
+../rational_stream_replayer.sv
 ../timestamped_stream_replayer.sv
 formal_replayer.sv

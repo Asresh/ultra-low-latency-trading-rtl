@@ -4,6 +4,8 @@ A replay tape is a short list of words saying *send these bytes at this tick*. L
 
 The core is useful for traffic-generator and timestamp-monitor exercises. Feed a known pattern into a pipeline, introduce stalls, and check whether the measured delays match the expected schedule.
 
+The [rational-rate replayer](rational-replay.md) uses the same event tape at an exact fractional rate with persistent phase and an independently checked wall-clock stamp. Its [phase trace](rational-phase-waveform.svg) shows a paused reference wrap, and its [fence trace](rational-fence-waveform.svg) shows a bad wall step draining the already visible beat.
+
 ```mermaid
 flowchart LR
   C["Host request<br/>APPEND, START, PAUSE, STOP"] --> V["Validate command"]
@@ -152,9 +154,21 @@ The bundle test verifies the manifest and TRP checksums, writes complete partiti
 
 In this simulation the first run starts at 165 ns and holds its first beat from 175 ns. The second bank accepts its own write and becomes reserved at 195 ns while the first is active. The pending release waits while the sink keeps ready low. At 345 ns, the held beat finally transfers. At 355 ns, the old run retires with its packet truncation flag and the second run becomes the owner. The second bank offers its first beat at 365 ns.
 
+The [synchronized packet cohort](replay-cohort.md) stages one complete
+frame per selected native replay lane and opens all first beats on the
+same reference-clock boundary.
+
 ## Deterministic replay impairment
 
 The optional packet stage schedules reproducible delay and jitter, drops, duplicate copies and controlled byte corruption. It integrates with the banked replayer and retains packet identity and timing while a sink stalls. The hardware and host audit are tested with CRC-checked TRP tapes. [Rule format, integration and waveform](replay-impairment.md)
+
+## Record a live packet tape
+
+The optional [passive TRP1 recorder](live-recorder.md) taps actual packet
+transfers into a checked dual-bank image. It keeps complete packet boundaries
+across overflow and export stalls, and its generated image passes through the
+ordinary native replay harness. The guide includes a fault-reproduction use
+case and measured export/capture overlap.
 
 ## Make your own replay tape
 
